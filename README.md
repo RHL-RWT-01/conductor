@@ -1,13 +1,17 @@
-# Engineering Factory
+# Conductor
 
 [![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white)](go.mod)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)](docker-compose.yml)
 [![Docker](https://img.shields.io/badge/Sandbox-Docker-2496ED?logo=docker&logoColor=white)](sandbox-images)
-[![Stage](https://img.shields.io/badge/Status-Cloud%20%26%20Autonomous%20Ready-2EA043)](#roadmap)
+[![Status](https://img.shields.io/badge/Status-Cloud%20%26%20Autonomous%20Ready-141413)](#roadmap)
 
-**An AI-powered software engineering workflow system for existing repositories—from GitHub issue intake through planning, isolated implementation, structured verification, independent review, and Draft PR creation.**
+**An autonomous AI software engineering control plane for existing repositories—from GitHub issue, webhook, or scheduled intake through structured planning, isolated Docker implementation, offline verification, independent review, and Draft PR delivery.**
 
-> **Core principle:** Agents execute engineering tasks. The factory owns orchestration, durable state, execution isolation, verification, governance, and delivery.
+<p align="center">
+  <img src="docs/assets/conductor-dashboard.png" alt="Conductor Control Plane Dashboard — Operations & Telemetry" width="100%" />
+</p>
+
+> **Core principle:** Agents execute engineering tasks. Conductor owns orchestration, durable state, execution isolation, verification, governance, and delivery.
 
 ---
 
