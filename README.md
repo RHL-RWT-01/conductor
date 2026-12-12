@@ -1,4 +1,6 @@
-# Conductor
+<div align="center">
+
+<h1>Conductor</h1>
 
 [![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white)](go.mod)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)](docker-compose.yml)
@@ -6,11 +8,11 @@
 [![CI](https://img.shields.io/badge/CI-GitHub%20Actions-141413?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
 [![Status](https://img.shields.io/badge/Status-Conductor%20v2-141413)](#roadmap)
 
-**An autonomous AI software engineering control plane for existing repositories—from GitHub issue, webhook, or scheduled intake through structured planning, isolated Docker implementation, offline verification, independent review, and Draft PR delivery.**
+<p><strong>An autonomous AI software engineering control plane for existing repositories—from GitHub issue, webhook, or scheduled intake through structured planning, isolated Docker implementation, offline verification, independent review, and Draft PR delivery.</strong></p>
 
-<p align="center">
-  <img src="docs/assets/conductor-dashboard.png" alt="Conductor Control Plane Dashboard — Operations & Telemetry" width="100%" />
-</p>
+<img src="docs/assets/conductor-dashboard.png" alt="Conductor Control Plane Dashboard — Operations & Telemetry" width="100%" />
+
+</div>
 
 > **Core principle:** Agents execute engineering tasks. Conductor owns orchestration, durable state, execution isolation, verification, governance, and delivery.
 
