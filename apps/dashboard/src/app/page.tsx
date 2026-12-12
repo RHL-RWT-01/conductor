@@ -18,8 +18,8 @@ import {
   LogOut,
   Menu,
   Moon,
-  PanelLeftClose,
-  PanelLeftOpen,
+  PanelLeft,
+  PanelRight,
   Pause,
   Play,
   Plus,
@@ -545,9 +545,9 @@ function ControlPlaneShell() {
           className="hidden h-9 w-9 cursor-pointer items-center justify-center rounded-xl text-[var(--color-muted-foreground)] transition-colors hover:bg-[var(--color-chrome-pill)] hover:text-[var(--color-foreground)] lg:inline-flex"
         >
           {collapsed ? (
-            <PanelLeftOpen aria-hidden={true} className="h-4 w-4" />
+            <PanelRight aria-hidden={true} className="h-4 w-4" />
           ) : (
-            <PanelLeftClose aria-hidden={true} className="h-4 w-4" />
+            <PanelLeft aria-hidden={true} className="h-4 w-4" />
           )}
         </button>
 
