@@ -141,7 +141,8 @@ func (a *LocalClaudeCodeAgent) run(
 
 	args := []string{
 		"-p",
-		"--output-format", "json",
+		"--output-format", "stream-json",
+		"--verbose",
 	}
 	if readOnly {
 		args = append(args, "--permission-mode", "plan")
@@ -158,6 +159,15 @@ func (a *LocalClaudeCodeAgent) run(
 	if model != "" {
 		args = append(args, "--model", model)
 	}
+	if strings.TrimSpace(assignment.ResumeSessionID) != "" && !readOnly {
+		args = append(args, "--resume", strings.TrimSpace(assignment.ResumeSessionID))
+	}
+	if assignment.Constraints.MaxTurns > 0 {
+		args = append(args, "--max-turns", fmt.Sprintf("%d", assignment.Constraints.MaxTurns))
+	}
+	if assignment.Constraints.MaxBudgetUSD > 0 {
+		args = append(args, "--max-budget-usd", fmt.Sprintf("%.2f", assignment.Constraints.MaxBudgetUSD))
+	}
 
 	prompt := buildAgentPrompt(assignment, readOnly)
 	cmdCtx, cancel := context.WithTimeout(ctx, timeout)
@@ -170,7 +180,10 @@ func (a *LocalClaudeCodeAgent) run(
 
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
-	outW := newLineStreamingWriter(&stdout, maxLocalOutputBytes, "agent", "stdout", assignment.LogSink)
+	formattedSink := wrapFormattedLogSink(assignment.LogSink, func(line string) string {
+		return formatClaudeStreamLine(line, nil)
+	})
+	outW := newLineStreamingWriter(&stdout, maxLocalOutputBytes, "agent", "stdout", formattedSink)
 	errW := newLineStreamingWriter(&stderr, maxLocalOutputBytes, "agent", "stderr", assignment.LogSink)
 	cmd.Stdout = outW
 	cmd.Stderr = errW
@@ -206,7 +219,7 @@ func (a *LocalClaudeCodeAgent) run(
 		modelLabel = "claude-cli-default"
 	}
 
-	res := parseClaudeJSONOutput(execOut, a.Name(), modelLabel, logURI)
+	res := parseClaudeOutput(execOut, a.Name(), modelLabel, logURI)
 	switch {
 	case execOut.TimedOut:
 		res.Status = "timed_out"

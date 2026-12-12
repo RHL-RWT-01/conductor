@@ -279,7 +279,8 @@ Key autonomous & v2 capabilities built in:
 - **PR Review-Comment Feedback Loop:** Leaving a review (`changes_requested`) or inline PR review comment on a Conductor-authored Draft PR automatically checks out the existing PR branch, applies the requested changes, re-verifies offline, pushes a follow-up commit, and posts a summary comment—with bot-loop and `max_recursion_depth` protection.
 - **Live Streaming Execution Logs (SSE):** Watch workflow stages, coding-agent stdout/stderr, offline verification checks, and independent review stream line-by-line into the dashboard's **Live Logs** terminal (`GET /api/v1/tasks/{id}/logs/stream`).
 - **GitHub App Auth & Native PR Check Runs:** Configure `GITHUB_APP_ID`, `GITHUB_APP_INSTALLATION_ID`, and `GITHUB_APP_PRIVATE_KEY` for pure-stdlib RS256 short-lived installation tokens and native `Conductor Verification` GitHub Check Runs attached directly to every PR commit.
-- **Multi-Agent & Multi-Model Routing:** Route tasks per repository or per task across `claude-docker`, `claude-cli`, `codex-cli` (OpenAI Codex CLI), and `gemini-cli` (Google Gemini CLI) with independent agent, planner, and reviewer model overrides.
+- **Harness-First Execution (Claude Code, Codex, Gemini, Antigravity & Custom CLIs):** Planning (`HarnessPlanner`), implementation, **session-resumed repair loops** (`--resume <session_id>`), and fresh zero-memory independent review (`HarnessReviewer`) all execute directly through real industry coding harnesses inside the repo workspace—no separate raw-LLM wrapper required.
+- **Multi-Provider Host Egress Proxy & Live Stream-JSON Logs:** Raw `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, and `GEMINI_API_KEY` stay strictly on the host proxy while containerized harnesses (`claude-docker`, `codex-docker`, `gemini-docker`) stream live parsed tool calls and reasoning events (`stream-json` / `--json`) directly into the dashboard's **Live Logs** SSE terminal.
 - **Built-in Dashboard Authentication:** Protect public cloud deployments with **GitHub OAuth** (`GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`, `GITHUB_ALLOWED_USERS`) and/or an operator **Password Gate** (`DASHBOARD_PASSWORD`) using HttpOnly HMAC-SHA256 sessions, while keeping local dev zero-config and open.
 - **Hard Safety Circuit Breakers:** Per-rule HMAC-SHA256 webhook verification, cooldown deduplication windows, `max_recursion_depth` loop prevention, and a UTC daily USD spend cap (`FACTORY_DAILY_BUDGET_USD`).
 
@@ -361,13 +362,13 @@ All endpoints speak JSON on `FACTORY_ADDR` (default `:8080`).
 | `GITHUB_APP_ID` / `GITHUB_APP_INSTALLATION_ID` / `GITHUB_APP_PRIVATE_KEY` | *(optional)* | `factory-worker` | GitHub App RS256 short-lived installation token auth (enables native PR Check Runs) |
 | `GITHUB_OAUTH_CLIENT_ID` / `GITHUB_OAUTH_CLIENT_SECRET` / `GITHUB_ALLOWED_USERS` | *(optional)* | `apps/dashboard` | Built-in GitHub OAuth login & username allowlist for the Conductor Dashboard |
 | `DASHBOARD_PASSWORD` / `DASHBOARD_SESSION_SECRET` | *(optional)* | `apps/dashboard` | Built-in operator password gate & HMAC-SHA256 cookie signing secret |
-| `ANTHROPIC_API_KEY` | *(optional if using local `claude` CLI)* | `factory-worker` | Anthropic API key for Messages API planner/reviewer and host egress proxy |
-| `CLAUDE_BIN` / `CODEX_BIN` / `GEMINI_BIN` | *(auto-discovered from PATH)* | `factory-worker` | Explicit paths to local Claude Code, OpenAI Codex, or Google Gemini CLI binaries |
-| `CLAUDE_MODEL` / `ANTHROPIC_MODEL` | *(CLI default / `claude-sonnet-4-20250514`)* | `factory-worker` | Model override for Claude Code CLI or Anthropic API |
-| `ANTHROPIC_REVIEW_MODEL` | *(defaults to `CLAUDE_MODEL`)* | `factory-worker` | Optional separate model for fresh read-only independent review |
-| `FACTORY_PLANNER` | `auto` (`anthropic` -> `claude-cli` -> `heuristic`) | `factory-worker` | Force `claude-cli`, `anthropic`, or `heuristic` |
-| `FACTORY_AGENT` | `auto` (`claude-docker` -> `claude-cli` -> `codex-cli` -> `gemini-cli` -> `stub`) | `factory-worker` | Default coding agent provider (overridable per repo or per task) |
-| `FACTORY_REVIEWER` | `auto` (`anthropic` -> `claude-cli` -> `heuristic`) | `factory-worker` | Force `claude-cli`, `anthropic`, or `heuristic` |
+| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GEMINI_API_KEY` | *(optional if using local authenticated CLIs)* | `factory-worker` | Host-side multi-provider egress proxy credentials for containerized harnesses |
+| `CLAUDE_BIN` / `CODEX_BIN` / `GEMINI_BIN` / `AGY_BIN` | *(auto-discovered from PATH)* | `factory-worker` | Explicit paths to local Claude Code, OpenAI Codex, Google Gemini, or Antigravity (`agy`) CLI binaries |
+| `FACTORY_CUSTOM_HARNESS_CMD` | *(optional)* | `factory-worker` | Shell command template for any pluggable CLI harness (`opencode`, `aider`, etc.) |
+| `CLAUDE_MODEL` / `CODEX_MODEL` / `GEMINI_MODEL` / `AGY_MODEL` | *(harness default)* | `factory-worker` | Optional default model override per coding harness |
+| `FACTORY_PLANNER` | `harness` (`HarnessPlanner` via active harness) | `factory-worker` | Force `harness`, `claude-cli`, `anthropic`, or `heuristic` |
+| `FACTORY_AGENT` | `auto` (`claude-docker` -> `codex-docker` -> `gemini-docker` -> `claude-cli` -> `codex-cli` -> `gemini-cli` -> `agy-cli` -> `custom-cli` -> `stub`) | `factory-worker` | Default coding harness (overridable per repo or per task) |
+| `FACTORY_REVIEWER` | `harness` (fresh read-only `HarnessReviewer` session) | `factory-worker` | Force `harness`, `claude-cli`, `anthropic`, or `heuristic` |
 | `FACTORY_WORKER_CONCURRENCY` | `1` | `factory-worker` | Global concurrent workflow slots on this worker |
 | `FACTORY_PROXY_ADDR` | `127.0.0.1:0` | `factory-worker` | Host bind address for the Anthropic egress proxy |
 | `FACTORY_DRY_RUN` / `FACTORY_SKIP_PUSH` | `false` | `factory-worker` | Set to `true` for local dry runs (skips git push & GitHub PR creation) |

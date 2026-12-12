@@ -43,8 +43,8 @@ func (a *GeminiLocalAgent) Name() string {
 func (a *GeminiLocalAgent) Capabilities() contracts.AgentCapabilities {
 	return contracts.AgentCapabilities{
 		SupportsReadOnlyMode: true,
-		SupportsJSONStream:   false,
-		SupportsCostMetadata: false,
+		SupportsJSONStream:   true,
+		SupportsCostMetadata: true,
 		SupportsCancellation: true,
 	}
 }
@@ -81,12 +81,15 @@ func (a *GeminiLocalAgent) run(
 	}
 
 	prompt := buildAgentPrompt(assignment, readOnly)
-	args := []string{"-p", prompt}
+	args := []string{"-p", prompt, "--output-format", "stream-json"}
 	if !readOnly {
 		args = append(args, "--yolo")
 	}
 	if model != "" {
 		args = append(args, "-m", model)
+	}
+	if strings.TrimSpace(assignment.ResumeSessionID) != "" && !readOnly {
+		args = append(args, "--resume", strings.TrimSpace(assignment.ResumeSessionID))
 	}
 
 	cmdCtx, cancel := context.WithTimeout(ctx, timeout)
@@ -97,7 +100,10 @@ func (a *GeminiLocalAgent) run(
 	cmd.Env = filteredHostEnv()
 
 	var stdout, stderr bytes.Buffer
-	outW := newLineStreamingWriter(&stdout, maxLocalOutputBytes, "agent", "stdout", assignment.LogSink)
+	formattedSink := wrapFormattedLogSink(assignment.LogSink, func(line string) string {
+		return formatGeminiStreamLine(line, nil)
+	})
+	outW := newLineStreamingWriter(&stdout, maxLocalOutputBytes, "agent", "stdout", formattedSink)
 	errW := newLineStreamingWriter(&stderr, maxLocalOutputBytes, "agent", "stderr", assignment.LogSink)
 	cmd.Stdout = outW
 	cmd.Stderr = errW
@@ -118,21 +124,36 @@ func (a *GeminiLocalAgent) run(
 		}
 	}
 
+	var parsed harnessStreamSummary
+	for _, line := range strings.Split(stdout.String(), "\n") {
+		formatGeminiStreamLine(line, &parsed)
+	}
+
 	logURI := savePlainAgentLog(ctx, a.artifacts, assignment, "gemini", stdout.String(), stderr.String())
 	if model == "" {
 		model = "gemini-default"
+	}
+
+	summaryText := strings.TrimSpace(parsed.FinalText)
+	if summaryText == "" {
+		summaryText = truncateSummary(strings.TrimSpace(stdout.String()))
 	}
 
 	res := contracts.AgentResult{
 		SchemaVersion: contracts.SchemaAgentResultV1,
 		Provider:      a.Name(),
 		Model:         model,
+		SessionID:     parsed.SessionID,
 		Status:        "completed",
-		Summary:       truncateSummary(strings.TrimSpace(stdout.String())),
+		Summary:       summaryText,
 		ChangedFiles:  []string{},
 		Commits:       []string{},
-		Usage:         contracts.AgentUsage{DurationMS: durationMS},
-		RawLogURI:     logURI,
+		Usage: contracts.AgentUsage{
+			InputTokens:  parsed.InputTokens,
+			OutputTokens: parsed.OutputTokens,
+			DurationMS:   durationMS,
+		},
+		RawLogURI: logURI,
 	}
 
 	switch {
@@ -142,10 +163,13 @@ func (a *GeminiLocalAgent) run(
 	case ctx.Err() != nil:
 		res.Status = "cancelled"
 		res.Error = ctx.Err().Error()
-	case runErr != nil:
+	case runErr != nil || parsed.IsError:
 		res.Status = "failed"
 		detail := strings.TrimSpace(stderr.String())
-		if detail == "" {
+		if detail == "" && parsed.IsError {
+			detail = parsed.FinalText
+		}
+		if detail == "" && runErr != nil {
 			detail = runErr.Error()
 		}
 		res.Error = fmt.Sprintf("gemini CLI failed (exit %d): %s", exitCode, detail)

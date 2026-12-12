@@ -67,12 +67,12 @@ func main() {
 	verifier := verify.NewRunner(sbRunner, artStore)
 
 	claudeBin := agent.FindClaudeBinary()
-	proxyURL, closeProxy := startEgressProxy(logger)
+	egressProxy, proxyURL, closeProxy := startEgressProxy(logger)
 	defer closeProxy()
 
-	planner := buildPlanner(claudeBin, logger)
-	reviewer := buildReviewer(claudeBin, logger)
-	codingAgent := buildAgent(sbRunner, artStore, proxyURL, claudeBin, logger)
+	codingAgent, hasRealHarness := buildAgent(sbRunner, artStore, egressProxy, proxyURL, claudeBin, logger)
+	planner := buildPlanner(codingAgent, hasRealHarness, claudeBin, logger)
+	reviewer := buildReviewer(codingAgent, hasRealHarness, claudeBin, logger)
 
 	eng := engine.New(
 		pgStore,
@@ -151,31 +151,44 @@ func main() {
 	logger.Info("factory-worker stopped cleanly")
 }
 
-func startEgressProxy(logger *slog.Logger) (string, func()) {
-	apiKey := strings.TrimSpace(os.Getenv("ANTHROPIC_API_KEY"))
-	if apiKey == "" {
-		return "", func() {}
+func startEgressProxy(logger *slog.Logger) (*proxy.EgressProxy, string, func()) {
+	cfg := proxy.MultiProviderConfig{
+		AnthropicAPIKey: strings.TrimSpace(os.Getenv("ANTHROPIC_API_KEY")),
+		OpenAIAPIKey:    strings.TrimSpace(os.Getenv("OPENAI_API_KEY")),
+		GeminiAPIKey:    strings.TrimSpace(os.Getenv("GEMINI_API_KEY")),
+		ListenAddr:      envOrDefault("FACTORY_PROXY_ADDR", "127.0.0.1:0"),
 	}
-	listenAddr := envOrDefault("FACTORY_PROXY_ADDR", "127.0.0.1:0")
-	p, err := proxy.NewAnthropicProxy(apiKey, proxy.WithListenAddr(listenAddr))
+	if cfg.AnthropicAPIKey == "" && cfg.OpenAIAPIKey == "" && cfg.GeminiAPIKey == "" {
+		return nil, "", func() {}
+	}
+	p, err := proxy.NewMultiProviderProxy(cfg)
 	if err != nil {
-		logger.Warn("initializing Anthropic egress proxy failed", "err", err)
-		return "", func() {}
+		logger.Warn("initializing multi-provider egress proxy failed", "err", err)
+		return nil, "", func() {}
 	}
 	addr, err := p.Start()
 	if err != nil {
-		logger.Warn("starting Anthropic egress proxy failed", "err", err)
-		return "", func() {}
+		logger.Warn("starting multi-provider egress proxy failed", "err", err)
+		return nil, "", func() {}
 	}
-	logger.Info("Anthropic host-side egress proxy listening", "url", addr)
-	return addr, func() {
+	logger.Info(
+		"multi-provider host-side egress proxy listening",
+		"url", addr,
+		"anthropic", p.HasAnthropic(),
+		"openai", p.HasOpenAI(),
+		"gemini", p.HasGemini(),
+	)
+	return p, addr, func() {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		_ = p.Close(shutdownCtx)
 	}
 }
 
-func buildPlanner(claudeBin string, logger *slog.Logger) planning.Planner {
+// buildPlanner defaults to HarnessPlanner so the active coding harness (Claude Code,
+// Codex, Gemini CLI, Antigravity, or custom CLI) performs read-only codebase inspection
+// and planning directly without needing a separate raw-API model.
+func buildPlanner(codingAgent contracts.Agent, hasRealHarness bool, claudeBin string, logger *slog.Logger) planning.Planner {
 	mode := strings.ToLower(strings.TrimSpace(os.Getenv("FACTORY_PLANNER")))
 	apiKey := strings.TrimSpace(os.Getenv("ANTHROPIC_API_KEY"))
 	model := firstNonEmpty(os.Getenv("CLAUDE_MODEL"), os.Getenv("ANTHROPIC_MODEL"))
@@ -197,9 +210,9 @@ func buildPlanner(claudeBin string, logger *slog.Logger) planning.Planner {
 			logger.Warn("AnthropicPlanner init failed; falling back to heuristic", "err", err)
 		}
 		return planning.NewHeuristicPlanner()
-	default:
-		if apiKey != "" {
-			if p, err := planning.NewAnthropicPlanner(apiKey, planning.WithModel(model)); err == nil {
+	case "harness", "auto", "":
+		if hasRealHarness && codingAgent != nil {
+			if p, err := planning.NewHarnessPlanner(codingAgent); err == nil {
 				return p
 			}
 		}
@@ -208,11 +221,25 @@ func buildPlanner(claudeBin string, logger *slog.Logger) planning.Planner {
 				return p
 			}
 		}
+		if apiKey != "" {
+			if p, err := planning.NewAnthropicPlanner(apiKey, planning.WithModel(model)); err == nil {
+				return p
+			}
+		}
+		return planning.NewHeuristicPlanner()
+	default:
+		if hasRealHarness && codingAgent != nil {
+			if p, err := planning.NewHarnessPlanner(codingAgent); err == nil {
+				return p
+			}
+		}
 		return planning.NewHeuristicPlanner()
 	}
 }
 
-func buildReviewer(claudeBin string, logger *slog.Logger) review.Reviewer {
+// buildReviewer defaults to HarnessReviewer so independent code review runs in a
+// fresh, zero-memory read-only session of the configured coding harness itself.
+func buildReviewer(codingAgent contracts.Agent, hasRealHarness bool, claudeBin string, logger *slog.Logger) review.Reviewer {
 	mode := strings.ToLower(strings.TrimSpace(os.Getenv("FACTORY_REVIEWER")))
 	apiKey := strings.TrimSpace(os.Getenv("ANTHROPIC_API_KEY"))
 	model := firstNonEmpty(os.Getenv("ANTHROPIC_REVIEW_MODEL"), os.Getenv("CLAUDE_MODEL"))
@@ -234,14 +261,26 @@ func buildReviewer(claudeBin string, logger *slog.Logger) review.Reviewer {
 			logger.Warn("AnthropicReviewer init failed; falling back to heuristic", "err", err)
 		}
 		return review.NewHeuristicReviewer()
-	default:
-		if apiKey != "" {
-			if r, err := review.NewAnthropicReviewer(apiKey, review.WithModel(model)); err == nil {
+	case "harness", "auto", "":
+		if hasRealHarness && codingAgent != nil {
+			if r, err := review.NewHarnessReviewer(codingAgent); err == nil {
 				return r
 			}
 		}
 		if claudeBin != "" {
 			if r, err := review.NewClaudeCLIReviewer(claudeBin, review.WithClaudeCLIReviewModel(model)); err == nil {
+				return r
+			}
+		}
+		if apiKey != "" {
+			if r, err := review.NewAnthropicReviewer(apiKey, review.WithModel(model)); err == nil {
+				return r
+			}
+		}
+		return review.NewHeuristicReviewer()
+	default:
+		if hasRealHarness && codingAgent != nil {
+			if r, err := review.NewHarnessReviewer(codingAgent); err == nil {
 				return r
 			}
 		}
@@ -252,10 +291,11 @@ func buildReviewer(claudeBin string, logger *slog.Logger) review.Reviewer {
 func buildAgent(
 	sb contracts.SandboxRunner,
 	artStore contracts.ArtifactStore,
+	egressProxy *proxy.EgressProxy,
 	proxyURL string,
 	claudeBin string,
 	logger *slog.Logger,
-) contracts.Agent {
+) (contracts.Agent, bool) {
 	mode := strings.ToLower(strings.TrimSpace(os.Getenv("FACTORY_AGENT")))
 	model := firstNonEmpty(os.Getenv("CLAUDE_MODEL"), os.Getenv("ANTHROPIC_MODEL"))
 	agentImage := strings.TrimSpace(os.Getenv("FACTORY_AGENT_IMAGE"))
@@ -264,15 +304,38 @@ func buildAgent(
 		"stub": agent.NewStubAgent(nil),
 	}
 
+	// Containerized multi-harness adapters (safe for 24/7 cloud VMs; keys stay on host proxy)
 	if agentImage != "" && proxyURL != "" {
-		providers["claude-docker"] = agent.NewClaudeCodeAgent(
-			sb,
-			artStore,
-			agent.WithModel(model),
-			agent.WithSandboxImage(agentImage),
-			agent.WithEgressProxyURL(proxyURL),
-		)
+		if egressProxy.HasAnthropic() {
+			providers["claude-docker"] = agent.NewClaudeCodeAgent(
+				sb,
+				artStore,
+				agent.WithModel(model),
+				agent.WithSandboxImage(agentImage),
+				agent.WithEgressProxyURL(proxyURL),
+			)
+		}
+		if egressProxy.HasOpenAI() {
+			providers["codex-docker"] = agent.NewCodexDockerAgent(
+				sb,
+				artStore,
+				agentImage,
+				os.Getenv("CODEX_MODEL"),
+				proxyURL,
+			)
+		}
+		if egressProxy.HasGemini() {
+			providers["gemini-docker"] = agent.NewGeminiDockerAgent(
+				sb,
+				artStore,
+				agentImage,
+				os.Getenv("GEMINI_MODEL"),
+				proxyURL,
+			)
+		}
 	}
+
+	// Host CLI harnesses (local dev / self-hosted runners with pre-authenticated CLIs)
 	if claudeBin != "" {
 		if ag, err := agent.NewLocalClaudeCodeAgent(
 			artStore,
@@ -290,6 +353,19 @@ func buildAgent(
 	if geminiBin := agent.FindCLIBinary("GEMINI_BIN", "gemini"); geminiBin != "" {
 		if ag, err := agent.NewGeminiLocalAgent(geminiBin, os.Getenv("GEMINI_MODEL"), artStore); err == nil {
 			providers["gemini-cli"] = ag
+		}
+	}
+	if agyBin := agent.FindCLIBinary("AGY_BIN", "agy"); agyBin != "" {
+		if ag, err := agent.NewAntigravityLocalAgent(agyBin, os.Getenv("AGY_MODEL"), artStore); err == nil {
+			providers["agy-cli"] = ag
+			providers["antigravity"] = ag
+		}
+	}
+	if customCmd := strings.TrimSpace(os.Getenv("FACTORY_CUSTOM_HARNESS_CMD")); customCmd != "" {
+		customName := envOrDefault("FACTORY_CUSTOM_HARNESS_NAME", "custom-cli")
+		if ag, err := agent.NewCustomCommandAgent(customCmd, customName, artStore); err == nil {
+			providers["custom-cli"] = ag
+			providers[strings.ToLower(customName)] = ag
 		}
 	}
 
@@ -310,26 +386,32 @@ func buildAgent(
 			)
 			providers["claude-docker"] = defaultAg
 		}
-	case "claude-cli":
-		defaultAg = providers["claude-cli"]
-	case "codex-cli":
-		defaultAg = providers["codex-cli"]
-	case "gemini-cli":
-		defaultAg = providers["gemini-cli"]
+	case "codex-docker", "gemini-docker", "claude-cli", "codex-cli", "gemini-cli", "agy-cli", "antigravity", "custom-cli":
+		defaultAg = providers[mode]
 	default:
-		for _, pref := range []string{"claude-docker", "claude-cli", "codex-cli", "gemini-cli"} {
+		for _, pref := range []string{
+			"claude-docker",
+			"codex-docker",
+			"gemini-docker",
+			"claude-cli",
+			"codex-cli",
+			"gemini-cli",
+			"agy-cli",
+			"custom-cli",
+		} {
 			if ag, ok := providers[pref]; ok {
 				defaultAg = ag
 				break
 			}
 		}
 	}
+	hasRealHarness := defaultAg != nil && defaultAg.Name() != "stub"
 	if defaultAg == nil {
-		logger.Info("no external coding agent configured; defaulting router to offline StubAgent")
+		logger.Info("no external coding harness configured; defaulting router to offline StubAgent")
 		defaultAg = providers["stub"]
 	}
 
-	return agent.NewRouterAgent(defaultAg, providers)
+	return agent.NewRouterAgent(defaultAg, providers), hasRealHarness
 }
 
 func runWorkspaceGC(ctx context.Context, gc *repo.GarbageCollector, logger *slog.Logger) {

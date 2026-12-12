@@ -437,9 +437,13 @@ export function CreateTaskModal({ open, repos, onClose, onCreated }: CreateTaskM
               >
                 <option value="">Repo / Worker Default</option>
                 <option value="claude-docker">Claude Code (Docker)</option>
+                <option value="codex-docker">OpenAI Codex (Docker)</option>
+                <option value="gemini-docker">Google Gemini (Docker)</option>
                 <option value="claude-cli">Claude Code (CLI)</option>
-                <option value="codex-cli">OpenAI Codex CLI</option>
-                <option value="gemini-cli">Google Gemini CLI</option>
+                <option value="codex-cli">OpenAI Codex (CLI)</option>
+                <option value="gemini-cli">Google Gemini (CLI)</option>
+                <option value="agy-cli">Antigravity (agy CLI)</option>
+                <option value="custom-cli">Custom Harness CLI</option>
               </select>
             </div>
             <div>

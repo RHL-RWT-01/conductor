@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/rahul-rawat/engineering-factory/internal/contracts"
@@ -68,9 +70,11 @@ type preparedTaskContext struct {
 }
 
 type gatheredContextOutput struct {
-	HeadSHA string                `json:"head_sha"`
-	Profile contracts.RepoProfile `json:"profile"`
-	Context repo.RepoContext      `json:"context"`
+	HeadSHA       string                `json:"head_sha"`
+	WorkspaceID   string                `json:"workspace_id,omitempty"`
+	WorkspacePath string                `json:"workspace_path,omitempty"`
+	Profile       contracts.RepoProfile `json:"profile"`
+	Context       repo.RepoContext      `json:"context"`
 }
 
 type generatedPlanOutput struct {
@@ -110,10 +114,24 @@ func (h *TaskPipelineHandler) Run(ctx context.Context, rc *engine.RunContext) (a
 	}
 	h.emitLog(ctx, prepared.Task.ID, rc.Run.ID, "workflow", "info", "Gathered context at %s (%d relevant files)", gathered.HeadSHA[:min(8, len(gathered.HeadSHA))], len(gathered.Context.RelevantFiles))
 
+	// Always clean up the temporary analysis workspace once planning finishes (before human approval pause).
+	cleanupAnalysisWorkspace := func() {
+		if gathered.WorkspacePath == "" {
+			return
+		}
+		if cleanupErr := h.RepoMgr.CleanupWorkspace(gathered.WorkspacePath); cleanupErr == nil && gathered.WorkspaceID != "" {
+			cleanupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_ = h.Store.UpdateWorkspaceStatus(cleanupCtx, gathered.WorkspaceID, domain.WorkspaceCleaned)
+		}
+	}
+
 	generated, err := engine.Step(ctx, rc, "generate_implementation_plan", func(ctx context.Context) (generatedPlanOutput, error) {
+		defer cleanupAnalysisWorkspace()
 		return h.generateAndPersistPlan(ctx, rc.Run.ID, prepared, gathered)
 	})
 	if err != nil {
+		cleanupAnalysisWorkspace()
 		h.emitLog(ctx, prepared.Task.ID, rc.Run.ID, "workflow", "error", "Plan generation failed: %v", err)
 		h.markTaskFailed(input.TaskID)
 		return nil, err
@@ -243,14 +261,9 @@ func (h *TaskPipelineHandler) gatherRepoContext(
 		Status:        domain.WorkspaceReady,
 	})
 
-	// Always remove the temporary analysis clone before the workflow pauses for human approval.
-	defer func() {
-		if cleanupErr := h.RepoMgr.CleanupWorkspace(checkedOut.WorkspacePath); cleanupErr == nil {
-			cleanupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			_ = h.Store.UpdateWorkspaceStatus(cleanupCtx, wsID, domain.WorkspaceCleaned)
-		}
-	}()
+	// Keep this temporary analysis workspace alive through generate_implementation_plan
+	// so harness-first planners (Claude Code / Codex / Gemini / Antigravity) can explore
+	// the checked-out codebase in read-only mode before we clean it up prior to plan approval.
 
 	var profile contracts.RepoProfile
 	if prepared.Repository.Profile != nil {
@@ -262,6 +275,7 @@ func (h *TaskPipelineHandler) gatherRepoContext(
 			OverrideConfig: prepared.Repository.OverrideConfig,
 		})
 		if err != nil {
+			_ = h.RepoMgr.CleanupWorkspace(checkedOut.WorkspacePath)
 			return gatheredContextOutput{}, err
 		}
 	}
@@ -271,6 +285,7 @@ func (h *TaskPipelineHandler) gatherRepoContext(
 		Description: prepared.Description,
 	})
 	if err != nil {
+		_ = h.RepoMgr.CleanupWorkspace(checkedOut.WorkspacePath)
 		return gatheredContextOutput{}, fmt.Errorf("gathering repository context: %w", err)
 	}
 
@@ -284,9 +299,11 @@ func (h *TaskPipelineHandler) gatherRepoContext(
 	})
 
 	return gatheredContextOutput{
-		HeadSHA: checkedOut.HeadSHA,
-		Profile: profile,
-		Context: repoCtx,
+		HeadSHA:       checkedOut.HeadSHA,
+		WorkspaceID:   wsID,
+		WorkspacePath: checkedOut.WorkspacePath,
+		Profile:       profile,
+		Context:       repoCtx,
 	}, nil
 }
 
@@ -296,13 +313,37 @@ func (h *TaskPipelineHandler) generateAndPersistPlan(
 	prepared preparedTaskContext,
 	gathered gatheredContextOutput,
 ) (generatedPlanOutput, error) {
+	wsPath := gathered.WorkspacePath
+	if wsPath != "" {
+		if _, statErr := os.Stat(wsPath); statErr != nil {
+			wsPath = ""
+		}
+	}
+	providerOverride := strings.TrimSpace(prepared.Task.AgentProvider)
+	if providerOverride == "" {
+		providerOverride = strings.TrimSpace(prepared.Repository.DefaultAgentProvider)
+	}
+	plannerModel := strings.TrimSpace(prepared.Task.PlannerModel)
+	if plannerModel == "" {
+		plannerModel = strings.TrimSpace(prepared.Repository.DefaultPlannerModel)
+	}
+
+	h.emitLog(ctx, prepared.Task.ID, workflowRunID, "workflow", "info", "Running planner=%s provider=%s model=%s", h.Planner.Name(), firstOrAuto(providerOverride), firstOrAuto(plannerModel))
+
 	resp, err := h.Planner.GeneratePlan(ctx, planning.PlanRequest{
-		TaskID:       prepared.Task.ID,
-		RepoFullName: prepared.Repository.FullName,
-		Title:        prepared.Title,
-		Description:  prepared.Description,
-		Profile:      gathered.Profile,
-		Context:      gathered.Context,
+		TaskID:           prepared.Task.ID,
+		WorkflowRunID:    workflowRunID,
+		RepoFullName:     prepared.Repository.FullName,
+		Title:            prepared.Title,
+		Description:      prepared.Description,
+		WorkspacePath:    wsPath,
+		ProviderOverride: providerOverride,
+		ModelOverride:    plannerModel,
+		Profile:          gathered.Profile,
+		Context:          gathered.Context,
+		LogSink: func(stream, level, line string) {
+			h.emitLog(ctx, prepared.Task.ID, workflowRunID, stream, level, "%s", line)
+		},
 	})
 	if err != nil {
 		return generatedPlanOutput{}, fmt.Errorf("generating implementation plan: %w", err)

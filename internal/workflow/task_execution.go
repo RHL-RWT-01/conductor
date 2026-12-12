@@ -62,7 +62,7 @@ func (h *TaskPipelineHandler) executePostApprovalStages(
 
 	// Stage 3: Initial implementation run.
 	implOut, err := engine.Step(ctx, rc, "agent_implement", func(ctx context.Context) (agentExecStepOutput, error) {
-		return h.runAgentAttempt(ctx, rc.Run.ID, prepared, generated, ws, "implement", 1, nil)
+		return h.runAgentAttempt(ctx, rc.Run.ID, prepared, generated, ws, "implement", 1, "", nil)
 	})
 	if err != nil {
 		h.markTaskFailed(prepared.Task.ID)
@@ -78,13 +78,14 @@ func (h *TaskPipelineHandler) executePostApprovalStages(
 		return TaskPipelineResult{}, err
 	}
 
-	// Stage 4: Verification + Bounded Repair Loop.
+	// Stage 4: Verification + Bounded Repair Loop (resuming the harness session when supported).
 	maxRepairs := prepared.Task.MaxRepairAttempts
 	if maxRepairs < 0 {
 		maxRepairs = 0
 	}
 
 	currentHeadSHA := implOut.HeadSHA
+	activeSessionID := implOut.Result.SessionID
 	var latestReport contracts.VerificationReport
 
 	for attempt := 0; attempt <= maxRepairs; attempt++ {
@@ -140,14 +141,18 @@ func (h *TaskPipelineHandler) executePostApprovalStages(
 			FailureSummary: h.collectFailureDiagnostics(ctx, report),
 		}
 		repairStepName := fmt.Sprintf("agent_repair_%d", attempt+1)
+		resumeID := activeSessionID
 		repairOut, err := engine.Step(ctx, rc, repairStepName, func(ctx context.Context) (agentExecStepOutput, error) {
-			return h.runAgentAttempt(ctx, rc.Run.ID, prepared, generated, ws, "repair", attempt+1, repairCtx)
+			return h.runAgentAttempt(ctx, rc.Run.ID, prepared, generated, ws, "repair", attempt+1, resumeID, repairCtx)
 		})
 		if err != nil {
 			h.markTaskFailed(prepared.Task.ID)
 			return TaskPipelineResult{}, err
 		}
 		currentHeadSHA = repairOut.HeadSHA
+		if repairOut.Result.SessionID != "" {
+			activeSessionID = repairOut.Result.SessionID
+		}
 
 		if _, err := h.Store.UpdateTaskStatus(ctx, prepared.Task.ID, domain.TaskVerifying); err != nil {
 			h.markTaskFailed(prepared.Task.ID)
@@ -288,6 +293,7 @@ func (h *TaskPipelineHandler) runAgentAttempt(
 	ws taskWorkspaceOutput,
 	mode string,
 	attempt int,
+	resumeSessionID string,
 	repairCtx *contracts.RepairContext,
 ) (agentExecStepOutput, error) {
 	providerOverride := strings.TrimSpace(prepared.Task.AgentProvider)
@@ -299,7 +305,11 @@ func (h *TaskPipelineHandler) runAgentAttempt(
 		modelOverride = strings.TrimSpace(prepared.Repository.DefaultAgentModel)
 	}
 
-	h.emitLog(ctx, prepared.Task.ID, workflowRunID, "agent", "info", "Starting agent phase=%s attempt=%d provider=%s model=%s", mode, attempt, firstOrAuto(providerOverride), firstOrAuto(modelOverride))
+	if resumeSessionID != "" {
+		h.emitLog(ctx, prepared.Task.ID, workflowRunID, "agent", "info", "Starting agent phase=%s attempt=%d provider=%s model=%s (resuming session %s)", mode, attempt, firstOrAuto(providerOverride), firstOrAuto(modelOverride), resumeSessionID[:min(12, len(resumeSessionID))])
+	} else {
+		h.emitLog(ctx, prepared.Task.ID, workflowRunID, "agent", "info", "Starting agent phase=%s attempt=%d provider=%s model=%s", mode, attempt, firstOrAuto(providerOverride), firstOrAuto(modelOverride))
+	}
 
 	assignment := contracts.TaskAssignment{
 		SchemaVersion:    contracts.SchemaTaskAssignmentV1,
@@ -312,12 +322,14 @@ func (h *TaskPipelineHandler) runAgentAttempt(
 		BranchName:       ws.BranchName,
 		ProviderOverride: providerOverride,
 		ModelOverride:    modelOverride,
+		ResumeSessionID:  resumeSessionID,
 		Plan:             generated.Plan,
 		RepairContext:    repairCtx,
 		Constraints: contracts.TaskConstraints{
 			TimeoutSeconds:         900, // ADR-001 guardrail: 15m
 			AllowGitPush:           false,
 			AllowDependencyChanges: false,
+			MaxTurns:               40,
 		},
 		LogSink: func(stream, level, line string) {
 			h.emitLog(ctx, prepared.Task.ID, workflowRunID, stream, level, "%s", line)
@@ -466,20 +478,39 @@ func (h *TaskPipelineHandler) runIndependentReview(
 		return domain.ReviewRecord{}, fmt.Errorf("listing changed files for review: %w", err)
 	}
 
+	providerOverride := strings.TrimSpace(prepared.Task.AgentProvider)
+	if providerOverride == "" {
+		providerOverride = strings.TrimSpace(prepared.Repository.DefaultAgentProvider)
+	}
+	reviewerModel := strings.TrimSpace(prepared.Task.ReviewerModel)
+	if reviewerModel == "" {
+		reviewerModel = strings.TrimSpace(prepared.Repository.DefaultReviewerModel)
+	}
+
+	h.emitLog(ctx, prepared.Task.ID, workflowRunID, "review", "info", "Starting independent read-only review (%s, %d changed files)", reviewer.Name(), len(changedFiles))
+
 	resp, err := reviewer.Review(ctx, review.ReviewRequest{
 		TaskID:             prepared.Task.ID,
+		WorkflowRunID:      workflowRunID,
 		RepoFullName:       prepared.Repository.FullName,
 		Title:              prepared.Title,
 		Description:        prepared.Description,
+		WorkspacePath:      ws.WorkspacePath,
+		ProviderOverride:   providerOverride,
+		ModelOverride:      reviewerModel,
 		Plan:               generated.Plan,
 		VerificationReport: report,
 		Diff:               diff,
 		DiffTruncated:      truncated,
 		ChangedFiles:       changedFiles,
+		LogSink: func(stream, level, line string) {
+			h.emitLog(ctx, prepared.Task.ID, workflowRunID, "review", level, "%s", line)
+		},
 	})
 	if err != nil {
 		return domain.ReviewRecord{}, fmt.Errorf("independent review failed: %w", err)
 	}
+	h.emitLog(ctx, prepared.Task.ID, workflowRunID, "review", "info", "Review completed verdict=%s provider=%s model=%s findings=%d", resp.Report.Verdict, resp.Provider, resp.Model, len(resp.Report.Findings))
 
 	return h.Store.UpsertReview(ctx, domain.ReviewRecord{
 		IdempotencyKey: fmt.Sprintf("%s:review:1", workflowRunID),

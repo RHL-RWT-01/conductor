@@ -9,14 +9,19 @@ import (
 // ReviewRequest carries ONLY independent artifacts (never the implementer's conversation history).
 type ReviewRequest struct {
 	TaskID             string
+	WorkflowRunID      string
 	RepoFullName       string
 	Title              string
 	Description        string
+	WorkspacePath      string
+	ProviderOverride   string
+	ModelOverride      string
 	Plan               contracts.ImplementationPlan
 	VerificationReport contracts.VerificationReport
 	Diff               string
 	DiffTruncated      bool
 	ChangedFiles       []string
+	LogSink            func(stream, level, line string)
 }
 
 type ReviewResponse struct {

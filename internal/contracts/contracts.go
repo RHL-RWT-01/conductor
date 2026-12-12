@@ -122,9 +122,11 @@ func (p ImplementationPlan) Validate() error {
 }
 
 type TaskConstraints struct {
-	TimeoutSeconds         int  `json:"timeout_seconds"`
-	AllowGitPush           bool `json:"allow_git_push"`
-	AllowDependencyChanges bool `json:"allow_dependency_changes"`
+	TimeoutSeconds         int     `json:"timeout_seconds"`
+	AllowGitPush           bool    `json:"allow_git_push"`
+	AllowDependencyChanges bool    `json:"allow_dependency_changes"`
+	MaxTurns               int     `json:"max_turns,omitempty"`
+	MaxBudgetUSD           float64 `json:"max_budget_usd,omitempty"`
 }
 
 type RepairContext struct {
@@ -144,6 +146,8 @@ type TaskAssignment struct {
 	BranchName       string                           `json:"branch_name"`
 	ProviderOverride string                           `json:"provider_override,omitempty"`
 	ModelOverride    string                           `json:"model_override,omitempty"`
+	PromptOverride   string                           `json:"prompt_override,omitempty"`
+	ResumeSessionID  string                           `json:"resume_session_id,omitempty"`
 	Plan             ImplementationPlan               `json:"plan"`
 	RepairContext    *RepairContext                   `json:"repair_context,omitempty"`
 	Constraints      TaskConstraints                  `json:"constraints"`
@@ -180,6 +184,7 @@ type AgentResult struct {
 	SchemaVersion string     `json:"schema_version"`
 	Provider      string     `json:"provider"`
 	Model         string     `json:"model"`
+	SessionID     string     `json:"session_id,omitempty"`
 	Status        string     `json:"status"` // "completed" | "failed" | "timed_out" | "cancelled"
 	Summary       string     `json:"summary"`
 	ChangedFiles  []string   `json:"changed_files"`

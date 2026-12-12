@@ -240,9 +240,13 @@ export function RepoDetailModal({ repo, onClose, onUpdated }: RepoDetailModalPro
                 >
                   <option value="">Auto (Worker Default)</option>
                   <option value="claude-docker">Claude Code (Docker Sandbox)</option>
+                  <option value="codex-docker">OpenAI Codex (Docker Sandbox)</option>
+                  <option value="gemini-docker">Google Gemini (Docker Sandbox)</option>
                   <option value="claude-cli">Claude Code (Local CLI)</option>
-                  <option value="codex-cli">OpenAI Codex CLI</option>
-                  <option value="gemini-cli">Google Gemini CLI</option>
+                  <option value="codex-cli">OpenAI Codex (Local CLI)</option>
+                  <option value="gemini-cli">Google Gemini (Local CLI)</option>
+                  <option value="agy-cli">Antigravity (agy CLI)</option>
+                  <option value="custom-cli">Custom Harness CLI</option>
                 </select>
               </div>
               <div>

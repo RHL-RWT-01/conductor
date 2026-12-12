@@ -118,6 +118,11 @@ func (a *ClaudeCodeAgent) run(
 		timeout = time.Duration(assignment.Constraints.TimeoutSeconds) * time.Second
 	}
 
+	model := a.model
+	if strings.TrimSpace(assignment.ModelOverride) != "" {
+		model = strings.TrimSpace(assignment.ModelOverride)
+	}
+
 	prompt := buildAgentPrompt(assignment, readOnly)
 	env := map[string]string{
 		"FACTORY_PROMPT": prompt,
@@ -130,15 +135,29 @@ func (a *ClaudeCodeAgent) run(
 		networkMode = "bridge"
 	}
 
-	permFlag := "--permission-mode acceptEdits"
-	if readOnly {
-		permFlag = "--permission-mode plan"
+	var parts []string
+	parts = append(parts, `claude -p "$FACTORY_PROMPT" --output-format stream-json --verbose`)
+	if model != "" {
+		parts = append(parts, "--model", shellEscape(model))
 	}
-	cmdStr := fmt.Sprintf(
-		`claude -p "$FACTORY_PROMPT" --output-format json --model %s %s`,
-		shellEscape(a.model),
-		permFlag,
-	)
+	if readOnly {
+		parts = append(parts, "--permission-mode", "plan")
+	} else {
+		parts = append(parts,
+			"--permission-mode", "acceptEdits",
+			"--disallowedTools", shellEscape("Bash(git push:*)"),
+		)
+	}
+	if strings.TrimSpace(assignment.ResumeSessionID) != "" && !readOnly {
+		parts = append(parts, "--resume", shellEscape(strings.TrimSpace(assignment.ResumeSessionID)))
+	}
+	if assignment.Constraints.MaxTurns > 0 {
+		parts = append(parts, "--max-turns", fmt.Sprintf("%d", assignment.Constraints.MaxTurns))
+	}
+	if assignment.Constraints.MaxBudgetUSD > 0 {
+		parts = append(parts, "--max-budget-usd", fmt.Sprintf("%.2f", assignment.Constraints.MaxBudgetUSD))
+	}
+	cmdStr := strings.Join(parts, " ")
 
 	out, err := a.sandbox.RunCommand(ctx, contracts.SandboxConfig{
 		Image:         a.sandboxImage,
@@ -148,6 +167,9 @@ func (a *ClaudeCodeAgent) run(
 		Env:           env,
 		Limits:        a.limits,
 		Timeout:       timeout,
+		LogSink: wrapFormattedLogSink(assignment.LogSink, func(line string) string {
+			return formatClaudeStreamLine(line, nil)
+		}),
 	}, contracts.CommandSpec{
 		Name:    fmt.Sprintf("claude-%s-%d", assignment.Mode, assignment.Attempt),
 		Command: cmdStr,
@@ -158,7 +180,7 @@ func (a *ClaudeCodeAgent) run(
 		return contracts.AgentResult{
 			SchemaVersion: contracts.SchemaAgentResultV1,
 			Provider:      a.Name(),
-			Model:         a.model,
+			Model:         model,
 			Status:        "failed",
 			ChangedFiles:  []string{},
 			Commits:       []string{},
@@ -168,7 +190,7 @@ func (a *ClaudeCodeAgent) run(
 		}, err
 	}
 
-	res := parseClaudeJSONOutput(out, a.Name(), a.model, logURI)
+	res := parseClaudeOutput(out, a.Name(), model, logURI)
 	if out.TimedOut {
 		res.Status = "timed_out"
 		res.Error = "agent execution timed out"
@@ -244,17 +266,27 @@ func (a *ClaudeCodeAgent) saveRawLog(
 }
 
 func buildAgentPrompt(assignment contracts.TaskAssignment, readOnly bool) string {
+	if strings.TrimSpace(assignment.PromptOverride) != "" {
+		return assignment.PromptOverride
+	}
+
 	var b strings.Builder
 	if readOnly {
 		b.WriteString("You are inspecting a repository in read-only mode. Do not modify files.\n\n")
 	} else if assignment.Mode == "repair" {
-		b.WriteString("Previous verification failed. Fix ONLY the reported failures while keeping changes scoped to the approved plan.\n\n")
+		if strings.TrimSpace(assignment.ResumeSessionID) != "" {
+			b.WriteString("Verification failed on your previous changes in this session. Fix ONLY the reported failures below while staying scoped to the approved plan. Do not run git push.\n\n")
+		} else {
+			b.WriteString("Previous verification failed. Fix ONLY the reported failures while keeping changes scoped to the approved plan. Do not run git push.\n\n")
+		}
 	} else {
-		b.WriteString("Implement the approved engineering plan cleanly in /workspace. Do not run git push.\n\n")
+		b.WriteString("Implement the approved engineering plan cleanly in the workspace. Follow any repository CLAUDE.md / AGENTS.md conventions. Do not run git push.\n\n")
 	}
 
-	planJSON, _ := json.MarshalIndent(assignment.Plan, "", "  ")
-	fmt.Fprintf(&b, "Approved Plan (implementation_plan/v1):\n%s\n", string(planJSON))
+	if strings.TrimSpace(assignment.ResumeSessionID) == "" || assignment.Mode != "repair" {
+		planJSON, _ := json.MarshalIndent(assignment.Plan, "", "  ")
+		fmt.Fprintf(&b, "Approved Plan (implementation_plan/v1):\n%s\n", string(planJSON))
+	}
 
 	if assignment.RepairContext != nil {
 		repJSON, _ := json.MarshalIndent(assignment.RepairContext.PreviousReport, "", "  ")

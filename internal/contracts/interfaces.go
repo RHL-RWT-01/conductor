@@ -105,6 +105,7 @@ type SandboxConfig struct {
 	Env           map[string]string
 	Limits        ResourceLimits
 	Timeout       time.Duration
+	LogSink       func(stream, level, line string)
 }
 
 type CommandSpec struct {

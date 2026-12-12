@@ -43,8 +43,8 @@ func (a *CodexLocalAgent) Name() string {
 func (a *CodexLocalAgent) Capabilities() contracts.AgentCapabilities {
 	return contracts.AgentCapabilities{
 		SupportsReadOnlyMode: true,
-		SupportsJSONStream:   false,
-		SupportsCostMetadata: false,
+		SupportsJSONStream:   true,
+		SupportsCostMetadata: true,
 		SupportsCancellation: true,
 	}
 }
@@ -81,6 +81,10 @@ func (a *CodexLocalAgent) run(
 	}
 
 	args := []string{"exec"}
+	if strings.TrimSpace(assignment.ResumeSessionID) != "" && !readOnly {
+		args = append(args, "resume", strings.TrimSpace(assignment.ResumeSessionID))
+	}
+	args = append(args, "--json")
 	if readOnly {
 		args = append(args, "--sandbox", "read-only")
 	} else {
@@ -100,7 +104,10 @@ func (a *CodexLocalAgent) run(
 	cmd.Env = filteredHostEnv()
 
 	var stdout, stderr bytes.Buffer
-	outW := newLineStreamingWriter(&stdout, maxLocalOutputBytes, "agent", "stdout", assignment.LogSink)
+	formattedSink := wrapFormattedLogSink(assignment.LogSink, func(line string) string {
+		return formatCodexStreamLine(line, nil)
+	})
+	outW := newLineStreamingWriter(&stdout, maxLocalOutputBytes, "agent", "stdout", formattedSink)
 	errW := newLineStreamingWriter(&stderr, maxLocalOutputBytes, "agent", "stderr", assignment.LogSink)
 	cmd.Stdout = outW
 	cmd.Stderr = errW
@@ -121,21 +128,36 @@ func (a *CodexLocalAgent) run(
 		}
 	}
 
+	var parsed harnessStreamSummary
+	for _, line := range strings.Split(stdout.String(), "\n") {
+		formatCodexStreamLine(line, &parsed)
+	}
+
 	logURI := savePlainAgentLog(ctx, a.artifacts, assignment, "codex", stdout.String(), stderr.String())
 	if model == "" {
 		model = "codex-default"
+	}
+
+	summaryText := strings.TrimSpace(parsed.FinalText)
+	if summaryText == "" {
+		summaryText = truncateSummary(strings.TrimSpace(stdout.String()))
 	}
 
 	res := contracts.AgentResult{
 		SchemaVersion: contracts.SchemaAgentResultV1,
 		Provider:      a.Name(),
 		Model:         model,
+		SessionID:     parsed.SessionID,
 		Status:        "completed",
-		Summary:       truncateSummary(strings.TrimSpace(stdout.String())),
+		Summary:       summaryText,
 		ChangedFiles:  []string{},
 		Commits:       []string{},
-		Usage:         contracts.AgentUsage{DurationMS: durationMS},
-		RawLogURI:     logURI,
+		Usage: contracts.AgentUsage{
+			InputTokens:  parsed.InputTokens,
+			OutputTokens: parsed.OutputTokens,
+			DurationMS:   durationMS,
+		},
+		RawLogURI: logURI,
 	}
 
 	switch {
@@ -145,10 +167,13 @@ func (a *CodexLocalAgent) run(
 	case ctx.Err() != nil:
 		res.Status = "cancelled"
 		res.Error = ctx.Err().Error()
-	case runErr != nil:
+	case runErr != nil || parsed.IsError:
 		res.Status = "failed"
 		detail := strings.TrimSpace(stderr.String())
-		if detail == "" {
+		if detail == "" && parsed.IsError {
+			detail = parsed.FinalText
+		}
+		if detail == "" && runErr != nil {
 			detail = runErr.Error()
 		}
 		res.Error = fmt.Sprintf("codex CLI failed (exit %d): %s", exitCode, detail)

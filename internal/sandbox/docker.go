@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -124,10 +125,27 @@ func (r *DockerRunner) RunCommand(
 
 	stdout := newCappedBuffer(maxCapturedBytes)
 	stderr := newCappedBuffer(maxCapturedBytes)
-	proc.Stdout = stdout
-	proc.Stderr = stderr
+
+	var outFlusher, errFlusher interface{ Flush() }
+	if cfg.LogSink != nil {
+		outStream := newSandboxLineWriter(stdout, "stdout", cfg.LogSink)
+		errStream := newSandboxLineWriter(stderr, "stderr", cfg.LogSink)
+		proc.Stdout = outStream
+		proc.Stderr = errStream
+		outFlusher = outStream
+		errFlusher = errStream
+	} else {
+		proc.Stdout = stdout
+		proc.Stderr = stderr
+	}
 
 	err = proc.Run()
+	if outFlusher != nil {
+		outFlusher.Flush()
+	}
+	if errFlusher != nil {
+		errFlusher.Flush()
+	}
 	durationMS := time.Since(start).Milliseconds()
 
 	out := contracts.ExecOutput{
@@ -267,4 +285,50 @@ func (c *cappedBuffer) String() string {
 		return c.buf.String() + "\n... [output truncated]"
 	}
 	return c.buf.String()
+}
+
+type sandboxLineWriter struct {
+	dst     io.Writer
+	level   string
+	sink    func(stream, level, line string)
+	pending bytes.Buffer
+}
+
+func newSandboxLineWriter(dst io.Writer, level string, sink func(stream, level, line string)) *sandboxLineWriter {
+	return &sandboxLineWriter{
+		dst:   dst,
+		level: level,
+		sink:  sink,
+	}
+}
+
+func (w *sandboxLineWriter) Write(p []byte) (int, error) {
+	n, err := w.dst.Write(p)
+	if w.sink != nil && len(p) > 0 {
+		w.pending.Write(p)
+		for {
+			b := w.pending.Bytes()
+			idx := bytes.IndexByte(b, '\n')
+			if idx < 0 {
+				break
+			}
+			line := strings.TrimRight(string(b[:idx]), "\r")
+			w.pending.Next(idx + 1)
+			if strings.TrimSpace(line) != "" {
+				w.sink("agent", w.level, line)
+			}
+		}
+	}
+	return n, err
+}
+
+func (w *sandboxLineWriter) Flush() {
+	if w.sink == nil {
+		return
+	}
+	line := strings.TrimRight(w.pending.String(), "\r\n")
+	w.pending.Reset()
+	if strings.TrimSpace(line) != "" {
+		w.sink("agent", w.level, line)
+	}
 }

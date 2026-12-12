@@ -9,12 +9,17 @@ import (
 
 // PlanRequest carries deterministic repository context and issue details into a Planner.
 type PlanRequest struct {
-	TaskID       string
-	RepoFullName string
-	Title        string
-	Description  string
-	Profile      contracts.RepoProfile
-	Context      repo.RepoContext
+	TaskID           string
+	WorkflowRunID    string
+	RepoFullName     string
+	Title            string
+	Description      string
+	WorkspacePath    string
+	ProviderOverride string
+	ModelOverride    string
+	Profile          contracts.RepoProfile
+	Context          repo.RepoContext
+	LogSink          func(stream, level, line string)
 }
 
 // PlanResponse holds a validated implementation_plan/v1 plus provider/usage metadata.
