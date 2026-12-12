@@ -2,18 +2,24 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  Activity,
   AlertTriangle,
   ArrowUpRight,
   CheckCircle2,
+  FlaskConical,
   FolderGit2,
   FolderPlus,
   GitBranch,
   GitPullRequest,
   Kanban,
+  LayoutGrid,
   LayoutList,
+  ListChecks,
   LogOut,
   Menu,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pause,
   Play,
   Plus,
@@ -40,6 +46,8 @@ import type { Repository, Task, TriggerRule } from "@/lib/types";
 type NavSection = "overview" | "tasks" | "repos" | "triggers" | "workflows";
 type TaskViewMode = "table" | "board";
 
+const SIDEBAR_STORAGE_KEY = "conductor:sidebar-collapsed";
+
 export default function ControlPlanePage() {
   return (
     <ErrorBoundary>
@@ -52,12 +60,12 @@ function FactoryMark() {
   return (
     <span
       aria-hidden={true}
-      className="grid h-6 w-6 shrink-0 grid-cols-2 gap-[2px] bg-[var(--color-ink)] p-[3px]"
+      className="grid h-7 w-7 shrink-0 grid-cols-2 gap-[2px] rounded-[7px] bg-[var(--color-ink)] p-[4px]"
     >
-      <span className="bg-[var(--color-on-ink)]" />
-      <span className="bg-[var(--color-on-ink)]/30" />
-      <span className="bg-[var(--color-on-ink)]/55" />
-      <span className="bg-[var(--color-on-ink)]" />
+      <span className="rounded-[1px] bg-[var(--color-on-ink)]" />
+      <span className="rounded-[1px] bg-[var(--color-on-ink)]/30" />
+      <span className="rounded-[1px] bg-[var(--color-on-ink)]/55" />
+      <span className="rounded-[1px] bg-[var(--color-on-ink)]" />
     </span>
   );
 }
@@ -67,6 +75,7 @@ function ControlPlaneShell() {
   const [section, setSection] = useState<NavSection>("overview");
   const [taskViewMode, setTaskViewMode] = useState<TaskViewMode>("table");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [search, setSearch] = useState("");
@@ -86,6 +95,28 @@ function ControlPlaneShell() {
     name?: string;
     provider: string;
   } | null>(null);
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(SIDEBAR_STORAGE_KEY) === "1") {
+        setSidebarCollapsed(true);
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }, []);
+
+  const toggleSidebar = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? "1" : "0");
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -232,6 +263,10 @@ function ControlPlaneShell() {
       }
 
       switch (e.key.toLowerCase()) {
+        case "[":
+          e.preventDefault();
+          toggleSidebar();
+          break;
         case "c":
           e.preventDefault();
           setCreateTaskOpen(true);
@@ -281,6 +316,7 @@ function ControlPlaneShell() {
     focusedTaskIdx,
     refresh,
     toggleTheme,
+    toggleSidebar,
   ]);
 
   const handleCancelWorkflow = async (id: string) => {
@@ -348,293 +384,437 @@ function ControlPlaneShell() {
 
   const navItems: {
     id: NavSection;
-    code: string;
     label: string;
+    icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
     badge?: number;
-    badgeAccent?: "warn" | "accent";
+    badgeTone?: "warn" | "neutral";
   }[] = [
-    { id: "overview", code: "01", label: "Overview" },
+    { id: "overview", label: "Overview", icon: LayoutGrid },
     {
       id: "tasks",
-      code: "02",
       label: "Tasks & Gates",
+      icon: ListChecks,
       badge: pendingApprovals.length > 0 ? pendingApprovals.length : undefined,
-      badgeAccent: "warn",
+      badgeTone: "warn",
     },
-    { id: "repos", code: "03", label: "Repositories", badge: repos.length || undefined },
+    { id: "repos", label: "Repositories", icon: FolderGit2, badge: repos.length || undefined },
     {
       id: "triggers",
-      code: "04",
       label: "Triggers",
+      icon: Zap,
       badge: enabledTriggersCount > 0 ? enabledTriggersCount : undefined,
-      badgeAccent: "accent",
     },
-    { id: "workflows", code: "05", label: "Workflow Engine" },
+    { id: "workflows", label: "Workflow Engine", icon: Activity },
   ];
 
-  const sectionMeta: Record<
-    NavSection,
-    { index: string; breadcrumb: string; title: string; subtitle: string }
-  > = {
+  const sectionMeta: Record<NavSection, { label: string; title: string; subtitle: string }> = {
     overview: {
-      index: "01 // CONTROL PLANE",
-      breadcrumb: "01 / OVERVIEW",
+      label: "Overview",
       title: "Operations & Telemetry",
       subtitle: "Live reliability metrics, human approval gates, and active engineering pipelines.",
     },
     tasks: {
-      index: "02 // EXECUTION PIPELINE",
-      breadcrumb: "02 / TASKS & GATES",
+      label: "Tasks & Gates",
       title: "Engineering Tasks",
-      subtitle: "Inspect machine-readable plans, verify offline sandbox evidence, and review Draft PRs.",
+      subtitle: "Inspect structured plans, stream live logs, verify offline evidence, and review Draft PRs.",
     },
     repos: {
-      index: "03 // CODEBASE INVENTORY",
-      breadcrumb: "03 / REPOSITORIES",
+      label: "Repositories",
       title: "Onboarded Repositories",
-      subtitle: "Detected repo_profile/v1 manifests, baseline check health, and concurrency guardrails.",
+      subtitle: "Detected stack manifests, baseline check health, model routing, and concurrency limits.",
     },
     triggers: {
-      index: "04 // AUTONOMOUS INTAKE",
-      breadcrumb: "04 / TRIGGERS & GUARDRAILS",
-      title: "Webhooks, Schedules & Circuit Breakers",
+      label: "Triggers",
+      title: "Webhooks, Schedules & Guardrails",
       subtitle: "HMAC-SHA256 inbound routing, deduplication cooldowns, recursion caps, and UTC spend limits.",
     },
     workflows: {
-      index: "05 // DURABLE ENGINE",
-      breadcrumb: "05 / WORKFLOW ENGINE",
-      title: "PostgreSQL Durable Runs",
-      subtitle: "Lease-locked workflow execution, step checkpoint replay, and signal orchestration.",
+      label: "Workflow Engine",
+      title: "Durable Workflow Runs",
+      subtitle: "PostgreSQL lease-locked execution, step checkpoint replay, and durable signal orchestration.",
     },
   };
 
-  const renderSidebarContent = () => (
-    <div className="flex h-full flex-col justify-between bg-[var(--color-card)]">
-      <div>
-        {/* Flush 52px Brand Lockup */}
-        <div className="flex h-[52px] items-center justify-between border-b border-[var(--color-border)] px-4">
-          <div className="flex items-center gap-2.5">
-            <FactoryMark />
-            <div className="leading-tight">
-              <div className="font-sans text-[13px] font-semibold tracking-[-0.02em] text-[var(--color-foreground)]">
-                Conductor
-              </div>
-              <div className="font-mono text-[9px] uppercase tracking-[0.14em] text-[var(--color-muted-foreground)]">
-                CTRL PLANE · V2
-              </div>
-            </div>
-          </div>
-          <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-[var(--color-muted-foreground)]">
-            SYS
-          </span>
-        </div>
+  const handleToggleDemo = () => {
+    const next = !demoMode;
+    setDemoMode(next);
+    showToast(
+      next
+        ? "Interactive Demo Mode enabled — inspect plans, live logs, triggers, and Draft PRs."
+        : "Reconnected to live Conductor API mode.",
+    );
+  };
 
-        {/* Command Palette Trigger */}
-        <div className="border-b border-[var(--color-border)] p-3">
-          <button
-            type="button"
-            onClick={() => {
-              setPaletteOpen(true);
-              setMobileNavOpen(false);
-            }}
-            className="flex w-full cursor-pointer items-center justify-between rounded-[2px] border border-[var(--color-border-strong)] bg-[var(--color-card-elevated)] px-2.5 py-1.5 font-mono text-[11px] text-[var(--color-muted-foreground)] transition-colors hover:border-[var(--color-ink)] hover:text-[var(--color-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"
+  const renderSidebarContent = (collapsed: boolean) => {
+    const statusDotClass = demoMode
+      ? "bg-[var(--color-warn)]"
+      : apiOnline === true
+        ? "bg-[var(--color-ok)]"
+        : apiOnline === false
+          ? "bg-[var(--color-danger)]"
+          : "bg-[var(--color-warn)]";
+
+    const statusLabel = demoMode
+      ? "Demo Sandbox"
+      : apiOnline === true
+        ? `API Live · ${latencyMs ?? 1}ms`
+        : apiOnline === false
+          ? "API Offline"
+          : "Connecting...";
+
+    return (
+      <div className="flex h-full flex-col justify-between bg-[var(--color-card)]">
+        <div className="flex flex-col">
+          {/* Brand Header + Collapse Toggle */}
+          <div
+            className={`flex h-16 items-center border-b border-[var(--color-border)] ${
+              collapsed ? "justify-center px-2" : "justify-between px-4"
+            }`}
           >
-            <span className="flex items-center gap-2">
-              <Search aria-hidden={true} className="h-3.5 w-3.5" />
-              Jump to...
-            </span>
-            <span className="kbd-chip">⌘K</span>
-          </button>
-        </div>
-
-        {/* Indexed Navigation */}
-        <nav aria-label="Main navigation" className="divide-y divide-[var(--color-border)] border-b border-[var(--color-border)]">
-          {navItems.map((item) => {
-            const active = section === item.id;
-            return (
+            {collapsed ? (
               <button
-                key={item.id}
                 type="button"
-                onClick={() => {
-                  setSection(item.id);
-                  setMobileNavOpen(false);
-                }}
-                className={`relative flex w-full cursor-pointer items-center justify-between px-4 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-ring)] ${
-                  active
-                    ? "bg-[var(--color-card-elevated)] text-[var(--color-foreground)]"
-                    : "bg-[var(--color-card)] text-[var(--color-muted-foreground)] hover:bg-[var(--color-card-elevated)] hover:text-[var(--color-foreground)]"
-                }`}
+                onClick={toggleSidebar}
+                title="Expand sidebar ([)"
+                aria-label="Expand sidebar"
+                className="group relative flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl transition-colors hover:bg-[var(--color-muted)]"
               >
-                {active && (
-                  <span
-                    aria-hidden={true}
-                    className="absolute inset-y-0 left-0 w-[2px] bg-[var(--color-ink)]"
-                  />
-                )}
-                <span className="flex items-center gap-3">
-                  <span
-                    className={`font-mono text-[10px] ${
-                      active ? "font-semibold text-[var(--color-foreground)]" : "text-[var(--color-muted-foreground)]"
-                    }`}
-                  >
-                    {item.code}
-                  </span>
-                  <span className={`text-[13px] ${active ? "font-semibold" : "font-medium"}`}>
-                    {item.label}
-                  </span>
-                </span>
-
-                {item.badge !== undefined && (
-                  <span className="rounded-[2px] border border-[var(--color-border)] bg-[var(--color-muted)] px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-[var(--color-foreground)]">
-                    {item.badge}
-                  </span>
-                )}
+                <FactoryMark />
               </button>
-            );
-          })}
-        </nav>
-      </div>
+            ) : (
+              <>
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <FactoryMark />
+                  <div className="min-w-0 leading-tight">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate font-sans text-sm font-semibold tracking-[-0.02em] text-[var(--color-foreground)]">
+                        Conductor
+                      </span>
+                      <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-card-elevated)] px-1.5 py-0.2 font-mono text-[9px] font-medium text-[var(--color-muted-foreground)]">
+                        v2
+                      </span>
+                    </div>
+                    <div className="truncate text-[11px] text-[var(--color-muted-foreground)]">
+                      Control Plane
+                    </div>
+                  </div>
+                </div>
 
-      {/* Terminal Instrument Bay Footer */}
-      <div className="border-t border-[var(--color-terminal-border)] bg-[var(--color-terminal)] p-4 text-[var(--color-terminal-fg)]">
-        <div className="flex items-center justify-between font-mono text-[10px]">
-          <span className="uppercase tracking-[0.12em] text-[var(--color-terminal-subtle)]">
-            CONDUCTOR API
-          </span>
-          <span className="inline-flex items-center gap-1.5 tabular-nums">
-            <span
-              className={`h-1.5 w-1.5 ${
-                demoMode
-                  ? "bg-[var(--color-warn)]"
-                  : apiOnline === true
-                    ? "bg-[var(--color-ok)]"
-                    : apiOnline === false
-                      ? "bg-[var(--color-danger)]"
-                      : "bg-[var(--color-warn)]"
-              }`}
-            />
-            {demoMode
-              ? "DEMO"
-              : apiOnline === true
-                ? `${latencyMs ?? 1}ms`
-                : apiOnline === false
-                  ? "OFFLINE"
-                  : "SYNC"}
-          </span>
-        </div>
+                <button
+                  type="button"
+                  onClick={toggleSidebar}
+                  title="Collapse sidebar ([)"
+                  aria-label="Collapse sidebar"
+                  className="hidden h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[var(--color-muted-foreground)] transition-colors hover:bg-[var(--color-muted)] hover:text-[var(--color-foreground)] lg:inline-flex"
+                >
+                  <PanelLeftClose aria-hidden={true} className="h-4 w-4" />
+                </button>
+              </>
+            )}
+          </div>
 
-        {lastSyncedAt && (
-          <p className="mt-1 font-mono text-[10px] text-[var(--color-terminal-subtle)]">
-            SYNCED {lastSyncedAt}
-          </p>
-        )}
+          {/* Quick Command Trigger */}
+          <div className={collapsed ? "flex flex-col items-center gap-1.5 p-2.5" : "p-3"}>
+            {collapsed && (
+              <button
+                type="button"
+                onClick={toggleSidebar}
+                title="Expand sidebar ([)"
+                aria-label="Expand sidebar"
+                className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl text-[var(--color-muted-foreground)] transition-colors hover:bg-[var(--color-muted)] hover:text-[var(--color-foreground)]"
+              >
+                <PanelLeftOpen aria-hidden={true} className="h-4 w-4" />
+              </button>
+            )}
 
-        <button
-          type="button"
-          onClick={() => {
-            const next = !demoMode;
-            setDemoMode(next);
-            showToast(
-              next
-                ? "Interactive Demo Mode enabled — inspect plans, approvals, triggers, and Draft PRs."
-                : "Reconnected to live Conductor API mode.",
-            );
-          }}
-          className={`mt-3 flex w-full cursor-pointer items-center justify-between rounded-[2px] border px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.08em] transition-colors ${
-            demoMode
-              ? "border-[#F3F3F0] bg-[#F3F3F0] text-[#141413]"
-              : "border-white/15 bg-white/[0.04] text-[var(--color-terminal-fg)]/85 hover:border-white/35"
-          }`}
-        >
-          <span>Demo Sandbox</span>
-          <span>{demoMode ? "ON" : "OFF"}</span>
-        </button>
-
-        <div className="mt-3 flex flex-wrap gap-2 border-t border-white/10 pt-2.5 font-mono text-[10px] text-[var(--color-terminal-subtle)]">
-          <span className="inline-flex items-center gap-1">
-            <span className="kbd-chip-dark">C</span> Task
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="kbd-chip-dark">O</span> Repo
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="kbd-chip-dark">T</span> Theme
-          </span>
-        </div>
-
-        {authEnabled && authUser && (
-          <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/10 pt-2.5 font-mono text-[10px]">
-            <span className="truncate text-[var(--color-terminal-fg)]/85">
-              @{authUser.login}
-            </span>
             <button
               type="button"
-              onClick={() => void handleSignOut()}
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-[2px] border border-white/15 px-2 py-0.5 text-[9px] uppercase tracking-[0.08em] text-[var(--color-terminal-subtle)] transition-colors hover:border-white/35 hover:text-[var(--color-terminal-fg)]"
+              onClick={() => {
+                setPaletteOpen(true);
+                setMobileNavOpen(false);
+              }}
+              title={collapsed ? "Quick search (⌘K)" : undefined}
+              aria-label="Open command palette"
+              className={
+                collapsed
+                  ? "flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-card-elevated)] text-[var(--color-muted-foreground)] transition-colors hover:border-[var(--color-border-strong)] hover:text-[var(--color-foreground)]"
+                  : "flex w-full cursor-pointer items-center justify-between rounded-xl border border-[var(--color-border)] bg-[var(--color-card-elevated)] px-3 py-2 text-xs text-[var(--color-muted-foreground)] transition-colors hover:border-[var(--color-border-strong)] hover:text-[var(--color-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"
+              }
             >
-              <LogOut aria-hidden={true} className="h-2.5 w-2.5" />
-              Sign Out
+              <span className="flex items-center gap-2">
+                <Search aria-hidden={true} className="h-3.5 w-3.5 shrink-0" />
+                {!collapsed && <span>Quick search...</span>}
+              </span>
+              {!collapsed && <span className="kbd-chip">⌘K</span>}
             </button>
           </div>
-        )}
+
+          {/* Navigation */}
+          <nav
+            aria-label="Main navigation"
+            className={collapsed ? "flex flex-col items-center gap-1.5 px-2.5 py-1" : "space-y-1 px-3 py-1"}
+          >
+            {!collapsed && (
+              <div className="px-2.5 pb-1 pt-1 text-[11px] font-medium text-[var(--color-muted-foreground)]">
+                Workspace
+              </div>
+            )}
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = section === item.id;
+
+              if (collapsed) {
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    title={item.badge ? `${item.label} (${item.badge})` : item.label}
+                    aria-label={item.label}
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => {
+                      setSection(item.id);
+                      setMobileNavOpen(false);
+                    }}
+                    className={`relative flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] ${
+                      active
+                        ? "bg-[var(--color-ink)] text-[var(--color-on-ink)] shadow-xs"
+                        : "text-[var(--color-muted-foreground)] hover:bg-[var(--color-muted)] hover:text-[var(--color-foreground)]"
+                    }`}
+                  >
+                    <Icon aria-hidden={true} className="h-[18px] w-[18px]" />
+                    {item.badge !== undefined && (
+                      <span
+                        aria-hidden={true}
+                        className={`absolute right-1.5 top-1.5 h-2 w-2 rounded-full ring-2 ring-[var(--color-card)] ${
+                          item.badgeTone === "warn"
+                            ? "bg-[var(--color-warn)]"
+                            : "bg-[var(--color-ink)]"
+                        }`}
+                      />
+                    )}
+                  </button>
+                );
+              }
+
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => {
+                    setSection(item.id);
+                    setMobileNavOpen(false);
+                  }}
+                  className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2.5 text-left text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] ${
+                    active
+                      ? "bg-[var(--color-ink)] font-medium text-[var(--color-on-ink)] shadow-xs"
+                      : "font-medium text-[var(--color-muted-foreground)] hover:bg-[var(--color-muted)] hover:text-[var(--color-foreground)]"
+                  }`}
+                >
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <Icon aria-hidden={true} className="h-4 w-4 shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+
+                  {item.badge !== undefined && (
+                    <span
+                      className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-medium tabular-nums ${
+                        active
+                          ? "bg-white/15 text-[var(--color-on-ink)]"
+                          : item.badgeTone === "warn"
+                            ? "border border-[var(--color-warn)]/30 bg-[var(--color-card-elevated)] text-[var(--color-foreground)]"
+                            : "bg-[var(--color-muted)] text-[var(--color-muted-foreground)]"
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Soft Detached Sidebar Footer */}
+        <div className={collapsed ? "flex flex-col items-center gap-2 border-t border-[var(--color-border)] p-2.5" : "p-3"}>
+          {collapsed ? (
+            <>
+              <div
+                title={`${statusLabel}${lastSyncedAt ? ` · Synced ${lastSyncedAt}` : ""}`}
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-card-elevated)]"
+              >
+                <span className={`h-2 w-2 rounded-full ${statusDotClass}`} />
+              </div>
+
+              <button
+                type="button"
+                onClick={handleToggleDemo}
+                title={demoMode ? "Demo Sandbox: ON (click to exit)" : "Enable Demo Sandbox"}
+                aria-label="Toggle Demo Sandbox"
+                className={`flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border transition-colors ${
+                  demoMode
+                    ? "border-[var(--color-ink)] bg-[var(--color-ink)] text-[var(--color-on-ink)]"
+                    : "border-[var(--color-border)] bg-[var(--color-card-elevated)] text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]"
+                }`}
+              >
+                <FlaskConical aria-hidden={true} className="h-4 w-4" />
+              </button>
+
+              {authEnabled && authUser && (
+                <button
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                  title={`Sign out (@${authUser.login})`}
+                  aria-label="Sign out"
+                  className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-[var(--color-border)] text-[var(--color-muted-foreground)] transition-colors hover:border-[var(--color-border-strong)] hover:text-[var(--color-foreground)]"
+                >
+                  <LogOut aria-hidden={true} className="h-4 w-4" />
+                </button>
+              )}
+            </>
+          ) : (
+            <div className="space-y-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-elevated)] p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-2 text-xs font-medium text-[var(--color-foreground)]">
+                  <span className={`h-2 w-2 shrink-0 rounded-full ${statusDotClass}`} />
+                  <span className="truncate">{statusLabel}</span>
+                </span>
+              </div>
+
+              {lastSyncedAt && (
+                <p className="font-mono text-[10px] text-[var(--color-muted-foreground)]">
+                  Synced {lastSyncedAt}
+                </p>
+              )}
+
+              {/* Pill Switch for Demo Sandbox */}
+              <div className="flex items-center justify-between gap-2 border-t border-[var(--color-border)] pt-2.5">
+                <span className="inline-flex items-center gap-1.5 text-xs text-[var(--color-muted-foreground)]">
+                  <FlaskConical aria-hidden={true} className="h-3.5 w-3.5" />
+                  Demo Sandbox
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={demoMode}
+                  onClick={handleToggleDemo}
+                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
+                    demoMode
+                      ? "border-[var(--color-ink)] bg-[var(--color-ink)]"
+                      : "border-[var(--color-border-strong)] bg-[var(--color-muted)]"
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 rounded-full transition-transform ${
+                      demoMode
+                        ? "translate-x-[18px] bg-[var(--color-on-ink)]"
+                        : "translate-x-[2px] bg-[var(--color-muted-foreground)]"
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {authEnabled && authUser && (
+                <div className="flex items-center justify-between gap-2 border-t border-[var(--color-border)] pt-2.5">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--color-ink)] font-mono text-[10px] font-semibold uppercase text-[var(--color-on-ink)]">
+                      {authUser.login.slice(0, 2)}
+                    </span>
+                    <span className="truncate text-xs font-medium text-[var(--color-foreground)]">
+                      @{authUser.login}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleSignOut()}
+                    title="Sign out"
+                    aria-label="Sign out"
+                    className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--color-muted-foreground)] transition-colors hover:bg-[var(--color-muted)] hover:text-[var(--color-foreground)]"
+                  >
+                    <LogOut aria-hidden={true} className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2 border-t border-[var(--color-border)] pt-2.5 text-[10px] text-[var(--color-muted-foreground)]">
+                <span className="inline-flex items-center gap-1">
+                  <span className="kbd-chip">C</span> Task
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="kbd-chip">[</span> Rail
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="kbd-chip">T</span> Theme
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   const meta = sectionMeta[section];
 
   return (
-    <div className="flex min-h-screen bg-[var(--color-background)]">
-      {/* Desktop Rail */}
-      <aside className="hidden w-[236px] shrink-0 border-r border-[var(--color-border)] lg:block">
-        <div className="sticky top-0 h-screen">{renderSidebarContent()}</div>
+    <div className="min-h-screen bg-[var(--color-background)] p-2.5 sm:p-3.5 lg:flex lg:items-start lg:gap-3.5">
+      {/* Detached Collapsible Floating Sidebar (Desktop) */}
+      <aside
+        className={`hidden shrink-0 transition-[width] duration-200 ease-out lg:block ${
+          sidebarCollapsed ? "w-[72px]" : "w-[252px]"
+        }`}
+      >
+        <div className="sticky top-3.5 h-[calc(100vh-1.75rem)] overflow-hidden rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] shadow-[var(--shadow-shell)]">
+          {renderSidebarContent(sidebarCollapsed)}
+        </div>
       </aside>
 
-      {/* Mobile Rail */}
+      {/* Detached Floating Drawer Sidebar (Mobile) */}
       {mobileNavOpen && (
         <div
-          className="fixed inset-0 z-40 flex bg-[var(--color-backdrop)] backdrop-blur-[2px] lg:hidden"
+          className="fixed inset-0 z-40 flex bg-[var(--color-backdrop)] p-3 backdrop-blur-[2px] lg:hidden"
           onClick={(e) => {
             if (e.target === e.currentTarget) setMobileNavOpen(false);
           }}
         >
-          <div className="relative h-full w-[250px] border-r border-[var(--color-border-strong)] bg-[var(--color-card)]">
+          <div className="relative h-full w-[264px] overflow-hidden rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] shadow-[var(--shadow-popover)]">
             <button
               type="button"
               onClick={() => setMobileNavOpen(false)}
               aria-label="Close navigation menu"
-              className="absolute right-3 top-3 z-10 cursor-pointer rounded-[2px] border border-[var(--color-border)] p-1 text-[var(--color-muted-foreground)]"
+              className="absolute right-3 top-4 z-10 cursor-pointer rounded-lg border border-[var(--color-border)] p-1.5 text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]"
             >
               <X aria-hidden={true} className="h-4 w-4" />
             </button>
-            {renderSidebarContent()}
+            {renderSidebarContent(false)}
           </div>
         </div>
       )}
 
-      {/* Main Column */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        {/* Flush 52px Architectural Header */}
-        <header className="sticky top-0 z-30 flex h-[52px] items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-card)]/95 px-4 backdrop-blur-xs sm:px-6">
+      {/* Detached Floating Main Workspace Container */}
+      <div className="flex min-h-[calc(100vh-1.75rem)] min-w-0 flex-1 flex-col overflow-clip rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] shadow-[var(--shadow-shell)]">
+        {/* Deel-Style Sticky Header */}
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-card)]/90 px-4 backdrop-blur-md sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileNavOpen(true)}
               aria-label="Open navigation menu"
-              className="cursor-pointer rounded-[2px] border border-[var(--color-border)] p-1.5 text-[var(--color-muted-foreground)] lg:hidden"
+              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-[var(--color-border)] text-[var(--color-muted-foreground)] hover:bg-[var(--color-muted)] hover:text-[var(--color-foreground)] lg:hidden"
             >
               <Menu aria-hidden={true} className="h-4 w-4" />
             </button>
 
-            <span className="hidden font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--color-muted-foreground)] md:inline">
-              CONDUCTOR <span className="text-[var(--color-border-strong)]">/</span>{" "}
-              <span className="text-[var(--color-foreground)]">{meta.breadcrumb}</span>
-            </span>
+            <div className="hidden items-center gap-2 text-sm md:flex">
+              <span className="font-medium text-[var(--color-muted-foreground)]">Conductor</span>
+              <span className="text-[var(--color-border-strong)]">/</span>
+              <span className="font-semibold text-[var(--color-foreground)]">{meta.label}</span>
+            </div>
 
-            <div className="relative w-44 sm:w-60">
+            <div className="relative w-44 sm:w-64">
               <Search
                 aria-hidden={true}
-                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--color-muted-foreground)]"
+                className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--color-muted-foreground)]"
               />
               <input
                 type="search"
@@ -642,16 +822,16 @@ function ControlPlaneShell() {
                 onChange={(e) => setSearch(e.target.value)}
                 aria-label="Filter current view"
                 placeholder="Filter view..."
-                className="w-full rounded-[2px] border border-[var(--color-border)] bg-[var(--color-card-elevated)] py-1.5 pl-8 pr-2.5 font-mono text-xs text-[var(--color-foreground)] placeholder:text-[var(--color-muted-foreground)] focus-visible:border-[var(--color-ink)] focus-visible:outline-none"
+                className="w-full rounded-full border border-[var(--color-border)] bg-[var(--color-card-elevated)] py-1.5 pl-9 pr-3 text-xs text-[var(--color-foreground)] placeholder:text-[var(--color-muted-foreground)] transition-colors focus-visible:border-[var(--color-ink)] focus-visible:outline-none"
               />
             </div>
           </div>
 
           <div className="flex items-center gap-2">
             {demoMode && (
-              <span className="hidden items-center gap-1.5 rounded-[2px] border border-[var(--color-border-strong)] bg-[var(--color-muted)] px-2 py-1 font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-[var(--color-foreground)] sm:inline-flex">
-                <span className="h-1.5 w-1.5 bg-[var(--color-ink)]" />
-                DEMO
+              <span className="hidden items-center gap-1.5 rounded-full border border-[var(--color-border-strong)] bg-[var(--color-muted)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-foreground)] sm:inline-flex">
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-warn)]" />
+                Demo
               </span>
             )}
 
@@ -660,7 +840,7 @@ function ControlPlaneShell() {
               onClick={toggleTheme}
               aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
               title={theme === "dark" ? "Light mode (T)" : "Dark mode (T)"}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] border border-[var(--color-border)] bg-[var(--color-card)] px-2.5 py-1.5 font-mono text-[10px] font-medium uppercase tracking-[0.06em] text-[var(--color-muted-foreground)] transition-colors hover:border-[var(--color-ink)] hover:text-[var(--color-foreground)]"
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-card)] px-3 text-xs font-medium text-[var(--color-muted-foreground)] transition-colors hover:border-[var(--color-border-strong)] hover:bg-[var(--color-card-elevated)] hover:text-[var(--color-foreground)]"
             >
               {themeMounted && theme === "dark" ? (
                 <Sun aria-hidden={true} className="h-3.5 w-3.5" />
@@ -676,7 +856,8 @@ function ControlPlaneShell() {
               type="button"
               onClick={() => setAutoRefresh((v) => !v)}
               aria-pressed={autoRefresh}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] border border-[var(--color-border)] bg-[var(--color-card)] px-2.5 py-1.5 font-mono text-[10px] font-medium uppercase tracking-[0.06em] text-[var(--color-muted-foreground)] transition-colors hover:border-[var(--color-ink)] hover:text-[var(--color-foreground)]"
+              title="Toggle 5-second auto sync"
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-card)] px-3 text-xs font-medium text-[var(--color-muted-foreground)] transition-colors hover:border-[var(--color-border-strong)] hover:bg-[var(--color-card-elevated)] hover:text-[var(--color-foreground)]"
             >
               {autoRefresh ? (
                 <Pause aria-hidden={true} className="h-3 w-3 text-[var(--color-foreground)]" />
@@ -690,11 +871,12 @@ function ControlPlaneShell() {
               type="button"
               onClick={() => void refresh(false)}
               aria-label="Sync control plane"
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] border border-[var(--color-border)] bg-[var(--color-card)] px-2.5 py-1.5 font-mono text-[10px] font-medium uppercase tracking-[0.06em] text-[var(--color-foreground)] transition-colors hover:border-[var(--color-ink)]"
+              title="Sync now (R)"
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-card)] px-3 text-xs font-medium text-[var(--color-foreground)] transition-colors hover:border-[var(--color-border-strong)] hover:bg-[var(--color-card-elevated)]"
             >
               <RefreshCw
                 aria-hidden={true}
-                className={`h-3 w-3 ${refreshing ? "animate-spin" : ""}`}
+                className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
               />
               <span className="hidden md:inline">Sync</span>
             </button>
@@ -702,7 +884,7 @@ function ControlPlaneShell() {
             <button
               type="button"
               onClick={() => setOnboardOpen(true)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] border border-[var(--color-border-strong)] bg-[var(--color-card)] px-3 py-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--color-foreground)] transition-colors hover:border-[var(--color-ink)] hover:bg-[var(--color-card-elevated)]"
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--color-border-strong)] bg-[var(--color-card)] px-3.5 text-xs font-medium text-[var(--color-foreground)] transition-colors hover:bg-[var(--color-card-elevated)]"
             >
               <FolderPlus aria-hidden={true} className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Onboard</span>
@@ -711,7 +893,7 @@ function ControlPlaneShell() {
             <button
               type="button"
               onClick={() => setCreateTaskOpen(true)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] bg-[var(--color-ink)] px-3.5 py-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--color-on-ink)] transition-colors duration-150 hover:bg-[var(--color-ink-hover)]"
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--color-ink)] px-4 text-xs font-medium text-[var(--color-on-ink)] transition-colors hover:bg-[var(--color-ink-hover)]"
             >
               <Plus aria-hidden={true} className="h-3.5 w-3.5" />
               New Task
@@ -719,502 +901,520 @@ function ControlPlaneShell() {
           </div>
         </header>
 
-        {/* Main Workspace */}
-        <main className="mx-auto w-full max-w-[1440px] flex-1 space-y-6 p-5 sm:p-8">
-          {/* Editorial Section Header */}
-          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--color-border)] pb-5">
-            <div>
-              <span className="section-eyebrow">{meta.index}</span>
-              <h1 className="mt-1 font-sans text-2xl font-medium tracking-[-0.035em] text-[var(--color-foreground)] sm:text-[28px]">
-                {meta.title}
-              </h1>
-              <p className="mt-1 text-xs text-[var(--color-muted-foreground)]">{meta.subtitle}</p>
-            </div>
-            <div className="hidden font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-muted-foreground)] sm:block">
-              ISOLATION: DOCKER --NETWORK=NONE · ENGINE: POSTGRESQL
-            </div>
-          </div>
-
-          {/* Toast */}
-          {toast && (
-            <div
-              role="status"
-              className={`flex items-center justify-between border border-[var(--color-border)] border-l-2 bg-[var(--color-card)] px-4 py-3 font-mono text-xs ${
-                toast.kind === "ok"
-                  ? "border-l-[var(--color-ok)] text-[var(--color-foreground)]"
-                  : "border-l-[var(--color-danger)] text-[var(--color-danger-text)]"
-              }`}
-            >
-              <span className="flex items-center gap-2">
-                {toast.kind === "ok" ? (
-                  <CheckCircle2 aria-hidden={true} className="h-4 w-4 shrink-0" />
-                ) : (
-                  <AlertTriangle aria-hidden={true} className="h-4 w-4 shrink-0" />
-                )}
-                {toast.message}
-              </span>
-              <button
-                type="button"
-                onClick={() => setToast(null)}
-                aria-label="Dismiss notification"
-                className="cursor-pointer opacity-70 hover:opacity-100"
-              >
-                <X aria-hidden={true} className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          )}
-
-          {/* Offline Notice */}
-          {apiOnline === false && !demoMode && (
-            <div className="arch-terminal flex flex-wrap items-center justify-between gap-4 px-5 py-4 text-xs">
+        {/* Airy Workspace Content */}
+        <main className="flex-1 bg-[var(--color-card-elevated)]/45 p-5 sm:p-7">
+          <div className="mx-auto w-full max-w-[1380px] space-y-6">
+            {/* Clean Editorial Section Header */}
+            <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
-                <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-terminal-subtle)]">
-                  CONNECTION // OFFLINE
-                </span>
-                <p className="mt-1 text-[var(--color-terminal-fg)]/80">
-                  <strong className="text-[var(--color-terminal-fg)]">Conductor API is unreachable.</strong> Start{" "}
-                  <code className="border border-white/15 bg-white/5 px-1.5 py-0.5 font-mono text-[var(--color-terminal-fg)]">
-                    make up &amp;&amp; make run-api
-                  </code>{" "}
-                  or inspect the control plane immediately in Demo Sandbox mode.
+                <h1 className="font-sans text-2xl font-semibold tracking-[-0.03em] text-[var(--color-foreground)] sm:text-[26px]">
+                  {meta.title}
+                </h1>
+                <p className="mt-1 text-sm text-[var(--color-muted-foreground)]">
+                  {meta.subtitle}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setDemoMode(true)}
-                className="cursor-pointer rounded-[2px] bg-[#F3F3F0] px-3.5 py-2 font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-[#141413] transition-colors hover:bg-white"
-              >
-                Launch Demo Mode
-              </button>
-            </div>
-          )}
-
-          {/* Daily Budget Circuit Breaker Banner */}
-          {budget?.budget_exceeded && (
-            <div className="flex flex-wrap items-center justify-between gap-3 border border-[var(--color-border)] border-l-2 border-l-[var(--color-danger)] bg-[var(--color-card)] px-5 py-3.5 text-xs text-[var(--color-foreground)]">
-              <div>
-                <strong className="font-mono uppercase text-[var(--color-danger-text)]">
-                  CIRCUIT BREAKER TRIPPED —
-                </strong>{" "}
-                Daily spend (${budget.daily_spend_usd.toFixed(2)}) reached the $
-                {budget.daily_budget_cap_usd.toFixed(2)} UTC cap. Autonomous webhook &amp; scheduled
-                intake is paused.
+              <div className="hidden items-center gap-2 rounded-full border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-1 font-mono text-[11px] text-[var(--color-muted-foreground)] sm:inline-flex">
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-ok)]" />
+                Docker --network=none · PostgreSQL
               </div>
-              <button
-                type="button"
-                onClick={() => setSection("triggers")}
-                className="cursor-pointer rounded-[2px] border border-[var(--color-border-strong)] px-3 py-1.5 font-mono text-[10px] font-medium uppercase tracking-[0.06em] text-[var(--color-foreground)] hover:border-[var(--color-ink)]"
-              >
-                Inspect Guardrails
-              </button>
             </div>
-          )}
 
-          {/* 01 // OVERVIEW */}
-          {section === "overview" && (
-            <>
-              <TelemetryCharts
-                metrics={metrics}
-                tasks={tasks}
-                loading={loading}
-                onFilterStatus={(status) => {
-                  setTaskStatusFilter(status);
-                  setSection("tasks");
-                }}
-              />
+            {/* Toast */}
+            {toast && (
+              <div
+                role="status"
+                className={`flex items-center justify-between rounded-2xl border bg-[var(--color-card)] px-4 py-3 text-xs shadow-[var(--shadow-card)] ${
+                  toast.kind === "ok"
+                    ? "border-[var(--color-border)] text-[var(--color-foreground)]"
+                    : "border-[var(--color-danger)]/40 text-[var(--color-danger-text)]"
+                }`}
+              >
+                <span className="flex items-center gap-2.5 font-medium">
+                  {toast.kind === "ok" ? (
+                    <CheckCircle2 aria-hidden={true} className="h-4 w-4 shrink-0 text-[var(--color-ok)]" />
+                  ) : (
+                    <AlertTriangle aria-hidden={true} className="h-4 w-4 shrink-0 text-[var(--color-danger)]" />
+                  )}
+                  {toast.message}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setToast(null)}
+                  aria-label="Dismiss notification"
+                  className="cursor-pointer rounded-lg p-1 opacity-70 hover:bg-[var(--color-muted)] hover:opacity-100"
+                >
+                  <X aria-hidden={true} className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
 
-              {pendingApprovals.length > 0 && (
-                <section className="arch-panel border-l-2 border-l-[var(--color-warn)]">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] bg-[var(--color-card-elevated)] px-5 py-3">
-                    <span className="flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--color-foreground)]">
-                      <span className="h-1.5 w-1.5 bg-[var(--color-warn)]" />
-                      GATE REQUIRED // {pendingApprovals.length} PLAN(S) AWAITING HUMAN APPROVAL
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTaskStatusFilter("awaiting_plan_approval");
-                        setSection("tasks");
-                      }}
-                      className="cursor-pointer font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--color-muted-foreground)] underline-offset-2 hover:text-[var(--color-foreground)] hover:underline"
-                    >
-                      Open Gate Queue →
-                    </button>
-                  </div>
+            {/* Offline Notice */}
+            {apiOnline === false && !demoMode && (
+              <div className="arch-terminal flex flex-wrap items-center justify-between gap-4 px-5 py-4 text-xs">
+                <div>
+                  <span className="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-[var(--color-terminal-subtle)]">
+                    Connection Offline
+                  </span>
+                  <p className="mt-1 text-sm text-[var(--color-terminal-fg)]/85">
+                    <strong className="text-[var(--color-terminal-fg)]">Conductor API is unreachable.</strong>{" "}
+                    Start{" "}
+                    <code className="rounded-md border border-white/15 bg-white/5 px-1.5 py-0.5 font-mono text-xs text-[var(--color-terminal-fg)]">
+                      make up &amp;&amp; make run-api
+                    </code>{" "}
+                    or explore the workspace right now in Demo Sandbox mode.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDemoMode(true)}
+                  className="cursor-pointer rounded-full bg-white px-4 py-2 text-xs font-medium text-[#111113] transition-colors hover:bg-neutral-200"
+                >
+                  Launch Demo Mode
+                </button>
+              </div>
+            )}
 
-                  <div className="grid grid-cols-1 gap-px bg-[var(--color-border)] md:grid-cols-2">
-                    {pendingApprovals.map((t) => (
+            {/* Daily Budget Circuit Breaker Banner */}
+            {budget?.budget_exceeded && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--color-danger)]/40 bg-[var(--color-card)] px-5 py-3.5 text-xs text-[var(--color-foreground)] shadow-[var(--shadow-card)]">
+                <div className="flex items-center gap-2.5">
+                  <AlertTriangle aria-hidden={true} className="h-4 w-4 shrink-0 text-[var(--color-danger)]" />
+                  <span>
+                    <strong className="text-[var(--color-danger-text)]">Daily budget cap reached:</strong>{" "}
+                    Spend (${budget.daily_spend_usd.toFixed(2)}) hit the $
+                    {budget.daily_budget_cap_usd.toFixed(2)} UTC cap. Autonomous webhook &amp; scheduled
+                    intake is paused.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSection("triggers")}
+                  className="cursor-pointer rounded-full border border-[var(--color-border-strong)] px-3.5 py-1.5 text-xs font-medium text-[var(--color-foreground)] hover:bg-[var(--color-muted)]"
+                >
+                  Inspect Guardrails
+                </button>
+              </div>
+            )}
+
+            {/* 01 // OVERVIEW */}
+            {section === "overview" && (
+              <>
+                <TelemetryCharts
+                  metrics={metrics}
+                  tasks={tasks}
+                  loading={loading}
+                  onFilterStatus={(status) => {
+                    setTaskStatusFilter(status);
+                    setSection("tasks");
+                  }}
+                />
+
+                {pendingApprovals.length > 0 && (
+                  <section className="arch-panel">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] bg-[var(--color-card-elevated)] px-5 py-3.5">
+                      <span className="flex items-center gap-2 text-xs font-semibold text-[var(--color-foreground)]">
+                        <span className="h-2 w-2 rounded-full bg-[var(--color-warn)]" />
+                        Action Required — {pendingApprovals.length} plan(s) awaiting your sign-off
+                      </span>
                       <button
-                        key={t.id}
                         type="button"
-                        onClick={() => setSelectedTaskId(t.id)}
-                        className="group flex cursor-pointer items-center justify-between gap-4 bg-[var(--color-card)] px-5 py-3.5 text-left transition-colors hover:bg-[var(--color-card-elevated)]"
+                        onClick={() => {
+                          setTaskStatusFilter("awaiting_plan_approval");
+                          setSection("tasks");
+                        }}
+                        className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]"
                       >
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-medium text-[var(--color-foreground)]">
-                            {t.title}
-                          </p>
-                          <p className="mt-0.5 font-mono text-[11px] text-[var(--color-muted-foreground)]">
-                            {repoNameById[t.repository_id] || t.repository_id} · priority {t.priority}
-                          </p>
-                        </div>
-                        <span className="shrink-0 rounded-[2px] bg-[var(--color-ink)] px-3 py-1.5 font-mono text-[10px] font-medium uppercase tracking-[0.06em] text-[var(--color-on-ink)] transition-colors group-hover:bg-[var(--color-ink-hover)]">
-                          Review Plan
-                        </span>
+                        Open gate queue
+                        <ArrowUpRight aria-hidden={true} className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 p-4 md:grid-cols-2">
+                      {pendingApprovals.map((t) => (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => setSelectedTaskId(t.id)}
+                          className="group flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-4 py-3.5 text-left transition-colors hover:border-[var(--color-border-strong)] hover:bg-[var(--color-card-elevated)]"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium text-[var(--color-foreground)]">
+                              {t.title}
+                            </p>
+                            <p className="mt-1 font-mono text-[11px] text-[var(--color-muted-foreground)]">
+                              {repoNameById[t.repository_id] || t.repository_id} · priority {t.priority}
+                            </p>
+                          </div>
+                          <span className="shrink-0 rounded-full bg-[var(--color-ink)] px-3.5 py-1.5 text-xs font-medium text-[var(--color-on-ink)] transition-colors group-hover:bg-[var(--color-ink-hover)]">
+                            Review Plan
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+                  <section className="arch-panel xl:col-span-8">
+                    <div className="flex items-center justify-between border-b border-[var(--color-border)] px-5 py-4">
+                      <div>
+                        <h2 className="text-sm font-semibold text-[var(--color-foreground)]">
+                          Recent Engineering Tasks
+                        </h2>
+                        <p className="mt-0.5 text-xs text-[var(--color-muted-foreground)]">
+                          Active runs, plan gates, and delivered Draft PRs
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSection("tasks")}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--color-border)] px-3 py-1 text-xs font-medium text-[var(--color-muted-foreground)] transition-colors hover:border-[var(--color-border-strong)] hover:text-[var(--color-foreground)]"
+                      >
+                        View all ({tasks.length})
+                        <ArrowUpRight aria-hidden={true} className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    <TaskTable
+                      tasks={filteredTasks.slice(0, 8)}
+                      focusedIdx={focusedTaskIdx}
+                      repoNameById={repoNameById}
+                      onSelect={setSelectedTaskId}
+                      onCreateClick={() => setCreateTaskOpen(true)}
+                    />
+                  </section>
+
+                  <section className="arch-panel xl:col-span-4">
+                    <div className="flex items-center justify-between border-b border-[var(--color-border)] px-5 py-4">
+                      <div>
+                        <h2 className="text-sm font-semibold text-[var(--color-foreground)]">
+                          Repositories
+                        </h2>
+                        <p className="mt-0.5 text-xs text-[var(--color-muted-foreground)]">
+                          Connected codebases &amp; baselines
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSection("repos")}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--color-border)] px-3 py-1 text-xs font-medium text-[var(--color-muted-foreground)] transition-colors hover:border-[var(--color-border-strong)] hover:text-[var(--color-foreground)]"
+                      >
+                        All ({repos.length})
+                        <ArrowUpRight aria-hidden={true} className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
+                    {filteredRepos.length === 0 ? (
+                      <div className="arch-hatch p-8 text-center text-xs text-[var(--color-muted-foreground)]">
+                        No repositories onboarded yet.
+                      </div>
+                    ) : (
+                      <ul className="divide-y divide-[var(--color-border)]">
+                        {filteredRepos.slice(0, 6).map((r) => (
+                          <li key={r.id}>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedRepo(r)}
+                              className="flex w-full cursor-pointer items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors hover:bg-[var(--color-card-elevated)]"
+                            >
+                              <div className="min-w-0">
+                                <p className="truncate font-mono text-xs font-semibold text-[var(--color-foreground)]">
+                                  {r.full_name}
+                                </p>
+                                <p className="mt-0.5 text-xs text-[var(--color-muted-foreground)]">
+                                  {r.profile?.languages[0]?.name || "unknown"} ·{" "}
+                                  {r.max_concurrent_tasks || 1} slot
+                                  {(r.max_concurrent_tasks || 1) === 1 ? "" : "s"}
+                                </p>
+                              </div>
+                              <StatusBadge status={r.baseline_status} />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                </div>
+              </>
+            )}
+
+            {/* 02 // TASKS & PLAN APPROVALS */}
+            {section === "tasks" && (
+              <section className="arch-panel">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-card-elevated)] px-5 py-3.5">
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      "all",
+                      "awaiting_plan_approval",
+                      "implementing",
+                      "verifying",
+                      "needs_human",
+                      "pr_created",
+                      "failed",
+                    ].map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => setTaskStatusFilter(st)}
+                        className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-medium capitalize transition-colors ${
+                          taskStatusFilter === st
+                            ? "border-[var(--color-ink)] bg-[var(--color-ink)] text-[var(--color-on-ink)]"
+                            : "border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-muted-foreground)] hover:border-[var(--color-border-strong)] hover:text-[var(--color-foreground)]"
+                        }`}
+                      >
+                        {st === "all" ? `All (${tasks.length})` : st.replaceAll("_", " ")}
                       </button>
                     ))}
                   </div>
-                </section>
-              )}
 
-              <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-                <section className="arch-panel xl:col-span-8">
-                  <div className="flex items-center justify-between border-b border-[var(--color-border)] px-5 py-3.5">
-                    <div>
-                      <span className="section-eyebrow">01.1 // ACTIVE QUEUE</span>
-                      <h2 className="mt-0.5 text-sm font-semibold text-[var(--color-foreground)]">
-                        Recent Engineering Tasks
-                      </h2>
-                    </div>
+                  <div
+                    role="group"
+                    aria-label="Task view mode"
+                    className="inline-flex rounded-full border border-[var(--color-border)] bg-[var(--color-card)] p-0.5"
+                  >
                     <button
                       type="button"
-                      onClick={() => setSection("tasks")}
-                      className="inline-flex cursor-pointer items-center gap-1 font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]"
+                      onClick={() => setTaskViewMode("table")}
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                        taskViewMode === "table"
+                          ? "bg-[var(--color-ink)] text-[var(--color-on-ink)]"
+                          : "text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]"
+                      }`}
                     >
-                      All ({tasks.length})
-                      <ArrowUpRight aria-hidden={true} className="h-3.5 w-3.5" />
+                      <LayoutList aria-hidden={true} className="h-3.5 w-3.5" />
+                      Table
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTaskViewMode("board")}
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                        taskViewMode === "board"
+                          ? "bg-[var(--color-ink)] text-[var(--color-on-ink)]"
+                          : "text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]"
+                      }`}
+                    >
+                      <Kanban aria-hidden={true} className="h-3.5 w-3.5" />
+                      Board
                     </button>
                   </div>
+                </div>
+
+                {taskViewMode === "table" ? (
                   <TaskTable
-                    tasks={filteredTasks.slice(0, 8)}
+                    tasks={filteredTasks}
                     focusedIdx={focusedTaskIdx}
                     repoNameById={repoNameById}
                     onSelect={setSelectedTaskId}
                     onCreateClick={() => setCreateTaskOpen(true)}
                   />
-                </section>
+                ) : (
+                  <TaskKanbanBoard
+                    tasks={filteredTasks}
+                    repoNameById={repoNameById}
+                    onSelect={setSelectedTaskId}
+                  />
+                )}
+              </section>
+            )}
 
-                <section className="arch-panel xl:col-span-4">
-                  <div className="flex items-center justify-between border-b border-[var(--color-border)] px-5 py-3.5">
-                    <div>
-                      <span className="section-eyebrow">01.2 // INVENTORY</span>
-                      <h2 className="mt-0.5 text-sm font-semibold text-[var(--color-foreground)]">
-                        Repositories
-                      </h2>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setSection("repos")}
-                      className="inline-flex cursor-pointer items-center gap-1 font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]"
-                    >
-                      All ({repos.length})
-                      <ArrowUpRight aria-hidden={true} className="h-3.5 w-3.5" />
-                    </button>
+            {/* 03 // REPOSITORIES */}
+            {section === "repos" && (
+              <section className="arch-panel">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border)] px-5 py-4">
+                  <p className="text-xs text-[var(--color-muted-foreground)]">
+                    Select a repository to inspect{" "}
+                    <code className="rounded bg-[var(--color-muted)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--color-foreground)]">
+                      repo_profile/v1
+                    </code>
+                    , baseline checks, model routing, and concurrency limits.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setOnboardOpen(true)}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[var(--color-ink)] px-4 py-2 text-xs font-medium text-[var(--color-on-ink)] transition-colors hover:bg-[var(--color-ink-hover)]"
+                  >
+                    <FolderPlus aria-hidden={true} className="h-3.5 w-3.5" />
+                    Onboard Repository
+                  </button>
+                </div>
+
+                {filteredRepos.length === 0 ? (
+                  <div className="arch-hatch p-12 text-center text-xs text-[var(--color-muted-foreground)]">
+                    No repositories onboarded yet.
                   </div>
-
-                  {filteredRepos.length === 0 ? (
-                    <div className="arch-hatch p-8 text-center font-mono text-xs text-[var(--color-muted-foreground)]">
-                      No repositories onboarded yet.
-                    </div>
-                  ) : (
-                    <ul className="divide-y divide-[var(--color-border)]">
-                      {filteredRepos.slice(0, 6).map((r) => (
-                        <li key={r.id}>
-                          <button
-                            type="button"
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-[var(--color-border)] bg-[var(--color-card-elevated)] text-[11px] font-medium text-[var(--color-muted-foreground)]">
+                          <th className="px-5 py-3 font-medium">Repository</th>
+                          <th className="px-4 py-3 font-medium">Stack &amp; Sandbox Image</th>
+                          <th className="px-4 py-3 font-medium">Onboarding</th>
+                          <th className="px-4 py-3 font-medium">Baseline</th>
+                          <th className="px-4 py-3 font-medium">Policy</th>
+                          <th className="px-5 py-3 text-right font-medium">Manage</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--color-border)]">
+                        {filteredRepos.map((r) => (
+                          <tr
+                            key={r.id}
                             onClick={() => setSelectedRepo(r)}
-                            className="flex w-full cursor-pointer items-center justify-between gap-3 px-5 py-3 text-left transition-colors hover:bg-[var(--color-card-elevated)]"
+                            className="cursor-pointer transition-colors hover:bg-[var(--color-card-elevated)]"
                           >
-                            <div className="min-w-0">
-                              <p className="truncate font-mono text-xs font-semibold text-[var(--color-foreground)]">
+                            <td className="px-5 py-4">
+                              <div className="flex items-center gap-2 font-mono text-xs font-semibold text-[var(--color-foreground)]">
+                                <FolderGit2
+                                  aria-hidden={true}
+                                  className="h-4 w-4 text-[var(--color-muted-foreground)]"
+                                />
                                 {r.full_name}
-                              </p>
-                              <p className="mt-0.5 font-mono text-[11px] text-[var(--color-muted-foreground)]">
-                                {r.profile?.languages[0]?.name || "unknown"} · slots=
-                                {r.max_concurrent_tasks || 1}
-                              </p>
-                            </div>
-                            <StatusBadge status={r.baseline_status} />
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
-              </div>
-            </>
-          )}
-
-          {/* 02 // TASKS & PLAN APPROVALS */}
-          {section === "tasks" && (
-            <section className="arch-panel">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-card-elevated)] px-5 py-3">
-                <div className="flex flex-wrap gap-1">
-                  {[
-                    "all",
-                    "awaiting_plan_approval",
-                    "implementing",
-                    "verifying",
-                    "needs_human",
-                    "pr_created",
-                    "failed",
-                  ].map((st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={() => setTaskStatusFilter(st)}
-                      className={`cursor-pointer rounded-[2px] border px-2.5 py-1 font-mono text-[10px] font-medium uppercase tracking-[0.06em] transition-colors ${
-                        taskStatusFilter === st
-                          ? "border-[var(--color-ink)] bg-[var(--color-ink)] text-[var(--color-on-ink)]"
-                          : "border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-muted-foreground)] hover:border-[var(--color-border-strong)] hover:text-[var(--color-foreground)]"
-                      }`}
-                    >
-                      {st === "all" ? `All (${tasks.length})` : st.replaceAll("_", " ")}
-                    </button>
-                  ))}
-                </div>
-
-                <div
-                  role="group"
-                  aria-label="Task view mode"
-                  className="inline-flex border border-[var(--color-border-strong)] bg-[var(--color-card)]"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setTaskViewMode("table")}
-                    className={`inline-flex cursor-pointer items-center gap-1.5 px-2.5 py-1 font-mono text-[10px] font-medium uppercase tracking-[0.06em] transition-colors ${
-                      taskViewMode === "table"
-                        ? "bg-[var(--color-ink)] text-[var(--color-on-ink)]"
-                        : "text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]"
-                    }`}
-                  >
-                    <LayoutList aria-hidden={true} className="h-3 w-3" />
-                    Table
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTaskViewMode("board")}
-                    className={`inline-flex cursor-pointer items-center gap-1.5 border-l border-[var(--color-border-strong)] px-2.5 py-1 font-mono text-[10px] font-medium uppercase tracking-[0.06em] transition-colors ${
-                      taskViewMode === "board"
-                        ? "bg-[var(--color-ink)] text-[var(--color-on-ink)]"
-                        : "text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]"
-                    }`}
-                  >
-                    <Kanban aria-hidden={true} className="h-3 w-3" />
-                    Board
-                  </button>
-                </div>
-              </div>
-
-              {taskViewMode === "table" ? (
-                <TaskTable
-                  tasks={filteredTasks}
-                  focusedIdx={focusedTaskIdx}
-                  repoNameById={repoNameById}
-                  onSelect={setSelectedTaskId}
-                  onCreateClick={() => setCreateTaskOpen(true)}
-                />
-              ) : (
-                <TaskKanbanBoard
-                  tasks={filteredTasks}
-                  repoNameById={repoNameById}
-                  onSelect={setSelectedTaskId}
-                />
-              )}
-            </section>
-          )}
-
-          {/* 03 // REPOSITORIES */}
-          {section === "repos" && (
-            <section className="arch-panel">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border)] px-5 py-3.5">
-                <p className="font-mono text-xs text-[var(--color-muted-foreground)]">
-                  Select a repository to inspect <code className="text-[var(--color-foreground)]">repo_profile/v1</code>, baseline checks, and concurrency limits.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setOnboardOpen(true)}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] bg-[var(--color-ink)] px-3.5 py-2 font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--color-on-ink)] hover:bg-[var(--color-accent)]"
-                >
-                  <FolderPlus aria-hidden={true} className="h-3.5 w-3.5" />
-                  Onboard Repository
-                </button>
-              </div>
-
-              {filteredRepos.length === 0 ? (
-                <div className="arch-hatch p-12 text-center font-mono text-xs text-[var(--color-muted-foreground)]">
-                  No repositories onboarded yet.
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead>
-                      <tr className="border-b border-[var(--color-border)] bg-[var(--color-card-elevated)] font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--color-muted-foreground)]">
-                        <th className="px-5 py-2.5 font-medium">Repository</th>
-                        <th className="px-4 py-2.5 font-medium">Stack &amp; Sandbox Image</th>
-                        <th className="px-4 py-2.5 font-medium">Onboarding</th>
-                        <th className="px-4 py-2.5 font-medium">Baseline</th>
-                        <th className="px-4 py-2.5 font-medium">Policy</th>
-                        <th className="px-5 py-2.5 text-right font-medium">Inspect</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[var(--color-border)]">
-                      {filteredRepos.map((r) => (
-                        <tr
-                          key={r.id}
-                          onClick={() => setSelectedRepo(r)}
-                          className="cursor-pointer transition-colors hover:bg-[var(--color-card-elevated)]"
-                        >
-                          <td className="px-5 py-3.5">
-                            <div className="flex items-center gap-2 font-mono text-xs font-semibold text-[var(--color-foreground)]">
-                              <FolderGit2
-                                aria-hidden={true}
-                                className="h-3.5 w-3.5 text-[var(--color-muted-foreground)]"
-                              />
-                              {r.full_name}
-                            </div>
-                            <div className="mt-0.5 font-mono text-[11px] text-[var(--color-muted-foreground)]">
-                              branch: {r.default_branch}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3.5 font-mono text-[var(--color-muted-foreground)]">
-                            <div>
-                              {r.profile?.languages
-                                .map((l) => `${l.name} ${l.version || ""}`)
-                                .join(", ") || "—"}
-                            </div>
-                            <div className="mt-0.5 text-[11px] text-[var(--color-foreground)]">
-                              {r.profile?.suggested_sandbox_image || "—"}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3.5">
-                            <StatusBadge status={r.onboarding_status} />
-                          </td>
-                          <td className="px-4 py-3.5">
-                            <StatusBadge status={r.baseline_status} />
-                          </td>
-                          <td className="px-4 py-3.5 font-mono tabular-nums text-[var(--color-muted-foreground)]">
-                            slots={r.max_concurrent_tasks || 1} · repairs=
-                            {r.default_max_repairs ?? 2}
-                          </td>
-                          <td className="px-5 py-3.5 text-right">
-                            <span className="inline-flex items-center gap-1 rounded-[2px] border border-[var(--color-border-strong)] px-2.5 py-1 font-mono text-[10px] font-medium uppercase tracking-[0.06em] text-[var(--color-foreground)]">
-                              <SlidersHorizontal aria-hidden={true} className="h-3 w-3" />
-                              Policy
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </section>
-          )}
-
-          {/* 04 // TRIGGERS & AUTONOMY */}
-          {section === "triggers" && (
-            <TriggersView
-              budget={budget}
-              triggers={triggers}
-              triggerEvents={triggerEvents}
-              repos={repos}
-              repoNameById={repoNameById}
-              demoMode={demoMode}
-              searchQuery={search}
-              onSelectTask={setSelectedTaskId}
-              onToggleTrigger={handleToggleTrigger}
-              onDeleteTrigger={handleDeleteTrigger}
-              onCreatedTrigger={handleCreatedTrigger}
-              onNotify={showToast}
-            />
-          )}
-
-          {/* 05 // DURABLE WORKFLOW ENGINE */}
-          {section === "workflows" && (
-            <section className="arch-panel">
-              <div className="border-b border-[var(--color-border)] px-5 py-3.5">
-                <span className="section-eyebrow">POSTGRESQL FOR UPDATE SKIP LOCKED</span>
-                <p className="mt-0.5 text-xs text-[var(--color-muted-foreground)]">
-                  Crash-safe worker leases, checkpointed step replay, durable signals, and cancellation.
-                </p>
-              </div>
-
-              {filteredWorkflows.length === 0 ? (
-                <div className="arch-hatch p-12 text-center font-mono text-xs text-[var(--color-muted-foreground)]">
-                  No workflow runs recorded yet.
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead>
-                      <tr className="border-b border-[var(--color-border)] bg-[var(--color-card-elevated)] font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--color-muted-foreground)]">
-                        <th className="px-5 py-2.5 font-medium">Run ID</th>
-                        <th className="px-4 py-2.5 font-medium">Kind</th>
-                        <th className="px-4 py-2.5 font-medium">Status</th>
-                        <th className="px-4 py-2.5 font-medium">Current Step</th>
-                        <th className="px-4 py-2.5 font-medium">Priority / Attempt</th>
-                        <th className="px-4 py-2.5 font-medium">Updated</th>
-                        <th className="px-5 py-2.5 text-right font-medium">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[var(--color-border)]">
-                      {filteredWorkflows.map((w) => (
-                        <tr
-                          key={w.id}
-                          className="transition-colors hover:bg-[var(--color-card-elevated)]"
-                        >
-                          <td className="px-5 py-3 font-mono text-[var(--color-foreground)]">
-                            {w.task_id ? (
-                              <button
-                                type="button"
-                                onClick={() => setSelectedTaskId(w.task_id!)}
-                                className="cursor-pointer font-medium text-[var(--color-foreground)] underline decoration-[var(--color-border-strong)] underline-offset-2 hover:decoration-[var(--color-ink)]"
-                              >
-                                {w.id}
-                              </button>
-                            ) : (
-                              w.id
-                            )}
-                          </td>
-                          <td className="px-4 py-3 font-mono text-[var(--color-muted-foreground)]">
-                            {w.kind}
-                          </td>
-                          <td className="px-4 py-3">
-                            <StatusBadge status={w.status} />
-                          </td>
-                          <td className="px-4 py-3 font-mono text-[var(--color-foreground)]">
-                            {w.current_step || "—"}
-                          </td>
-                          <td className="px-4 py-3 font-mono tabular-nums text-[var(--color-muted-foreground)]">
-                            p={w.priority} · {w.attempt}/{w.max_attempts}
-                          </td>
-                          <td className="px-4 py-3 font-mono tabular-nums text-[var(--color-muted-foreground)]">
-                            {formatRelativeTime(w.updated_at)}
-                          </td>
-                          <td className="px-5 py-3 text-right">
-                            {["pending", "running", "waiting_signal"].includes(w.status) ? (
-                              <button
-                                type="button"
-                                onClick={() => void handleCancelWorkflow(w.id)}
-                                className="cursor-pointer rounded-[2px] border border-[var(--color-border-strong)] px-2.5 py-1 font-mono text-[10px] font-medium uppercase tracking-[0.06em] text-[var(--color-muted-foreground)] transition-colors hover:border-[var(--color-danger)] hover:text-[var(--color-danger-text)]"
-                              >
-                                Cancel
-                              </button>
-                            ) : (
-                              <span className="font-mono text-[var(--color-muted-foreground)]">
-                                —
+                              </div>
+                              <div className="mt-0.5 font-mono text-[11px] text-[var(--color-muted-foreground)]">
+                                branch: {r.default_branch}
+                              </div>
+                            </td>
+                            <td className="px-4 py-4 font-mono text-[var(--color-muted-foreground)]">
+                              <div>
+                                {r.profile?.languages
+                                  .map((l) => `${l.name} ${l.version || ""}`)
+                                  .join(", ") || "—"}
+                              </div>
+                              <div className="mt-0.5 text-[11px] text-[var(--color-foreground)]">
+                                {r.profile?.suggested_sandbox_image || "—"}
+                              </div>
+                            </td>
+                            <td className="px-4 py-4">
+                              <StatusBadge status={r.onboarding_status} />
+                            </td>
+                            <td className="px-4 py-4">
+                              <StatusBadge status={r.baseline_status} />
+                            </td>
+                            <td className="px-4 py-4 font-mono tabular-nums text-[var(--color-muted-foreground)]">
+                              slots={r.max_concurrent_tasks || 1} · repairs=
+                              {r.default_max_repairs ?? 2}
+                            </td>
+                            <td className="px-5 py-4 text-right">
+                              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border-strong)] px-3 py-1 text-[11px] font-medium text-[var(--color-foreground)]">
+                                <SlidersHorizontal aria-hidden={true} className="h-3 w-3" />
+                                Policy
                               </span>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* 04 // TRIGGERS & AUTONOMY */}
+            {section === "triggers" && (
+              <TriggersView
+                budget={budget}
+                triggers={triggers}
+                triggerEvents={triggerEvents}
+                repos={repos}
+                repoNameById={repoNameById}
+                demoMode={demoMode}
+                searchQuery={search}
+                onSelectTask={setSelectedTaskId}
+                onToggleTrigger={handleToggleTrigger}
+                onDeleteTrigger={handleDeleteTrigger}
+                onCreatedTrigger={handleCreatedTrigger}
+                onNotify={showToast}
+              />
+            )}
+
+            {/* 05 // DURABLE WORKFLOW ENGINE */}
+            {section === "workflows" && (
+              <section className="arch-panel">
+                <div className="border-b border-[var(--color-border)] px-5 py-4">
+                  <h2 className="text-sm font-semibold text-[var(--color-foreground)]">
+                    PostgreSQL Durable Queue
+                  </h2>
+                  <p className="mt-0.5 text-xs text-[var(--color-muted-foreground)]">
+                    Crash-safe worker leases (<code className="font-mono">FOR UPDATE SKIP LOCKED</code>), checkpointed step replay, and durable signals.
+                  </p>
                 </div>
-              )}
-            </section>
-          )}
+
+                {filteredWorkflows.length === 0 ? (
+                  <div className="arch-hatch p-12 text-center text-xs text-[var(--color-muted-foreground)]">
+                    No workflow runs recorded yet.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-[var(--color-border)] bg-[var(--color-card-elevated)] text-[11px] font-medium text-[var(--color-muted-foreground)]">
+                          <th className="px-5 py-3 font-medium">Run ID</th>
+                          <th className="px-4 py-3 font-medium">Kind</th>
+                          <th className="px-4 py-3 font-medium">Status</th>
+                          <th className="px-4 py-3 font-medium">Current Step</th>
+                          <th className="px-4 py-3 font-medium">Priority / Attempt</th>
+                          <th className="px-4 py-3 font-medium">Updated</th>
+                          <th className="px-5 py-3 text-right font-medium">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--color-border)]">
+                        {filteredWorkflows.map((w) => (
+                          <tr
+                            key={w.id}
+                            className="transition-colors hover:bg-[var(--color-card-elevated)]"
+                          >
+                            <td className="px-5 py-3.5 font-mono text-[var(--color-foreground)]">
+                              {w.task_id ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedTaskId(w.task_id!)}
+                                  className="cursor-pointer font-medium text-[var(--color-foreground)] underline decoration-[var(--color-border-strong)] underline-offset-2 hover:decoration-[var(--color-ink)]"
+                                >
+                                  {w.id}
+                                </button>
+                              ) : (
+                                w.id
+                              )}
+                            </td>
+                            <td className="px-4 py-3.5 font-mono text-[var(--color-muted-foreground)]">
+                              {w.kind}
+                            </td>
+                            <td className="px-4 py-3.5">
+                              <StatusBadge status={w.status} />
+                            </td>
+                            <td className="px-4 py-3.5 font-mono text-[var(--color-foreground)]">
+                              {w.current_step || "—"}
+                            </td>
+                            <td className="px-4 py-3.5 font-mono tabular-nums text-[var(--color-muted-foreground)]">
+                              p={w.priority} · {w.attempt}/{w.max_attempts}
+                            </td>
+                            <td className="px-4 py-3.5 font-mono tabular-nums text-[var(--color-muted-foreground)]">
+                              {formatRelativeTime(w.updated_at)}
+                            </td>
+                            <td className="px-5 py-3.5 text-right">
+                              {["pending", "running", "waiting_signal"].includes(w.status) ? (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleCancelWorkflow(w.id)}
+                                  className="cursor-pointer rounded-full border border-[var(--color-border-strong)] px-3 py-1 text-[11px] font-medium text-[var(--color-muted-foreground)] transition-colors hover:border-[var(--color-danger)] hover:text-[var(--color-danger-text)]"
+                                >
+                                  Cancel
+                                </button>
+                              ) : (
+                                <span className="font-mono text-[var(--color-muted-foreground)]">
+                                  —
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            )}
+          </div>
         </main>
       </div>
 
@@ -1233,7 +1433,7 @@ function ControlPlaneShell() {
         onOpenNewTask={() => setCreateTaskOpen(true)}
         onOpenOnboardRepo={() => setOnboardOpen(true)}
         onRefresh={() => void refresh(false)}
-        onToggleDemo={() => setDemoMode(!demoMode)}
+        onToggleDemo={handleToggleDemo}
         onToggleTheme={toggleTheme}
       />
 
@@ -1306,13 +1506,13 @@ function TaskTable({
   if (tasks.length === 0) {
     return (
       <div className="arch-hatch p-12 text-center">
-        <p className="font-mono text-xs uppercase tracking-[0.08em] text-[var(--color-muted-foreground)]">
-          NO TASKS MATCH CURRENT FILTER
+        <p className="text-sm font-medium text-[var(--color-muted-foreground)]">
+          No tasks match the current filter
         </p>
         <button
           type="button"
           onClick={onCreateClick}
-          className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] bg-[var(--color-ink)] px-3.5 py-2 font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--color-on-ink)] hover:bg-[var(--color-accent)]"
+          className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[var(--color-ink)] px-4 py-2 text-xs font-medium text-[var(--color-on-ink)] transition-colors hover:bg-[var(--color-ink-hover)]"
         >
           <Plus aria-hidden={true} className="h-3.5 w-3.5" />
           Submit Task
@@ -1325,12 +1525,12 @@ function TaskTable({
     <div className="overflow-x-auto">
       <table className="w-full text-left text-xs">
         <thead>
-          <tr className="border-b border-[var(--color-border)] bg-[var(--color-card-elevated)] font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--color-muted-foreground)]">
-            <th className="px-5 py-2.5 font-medium">Task</th>
-            <th className="px-4 py-2.5 font-medium">Repository</th>
-            <th className="px-4 py-2.5 font-medium">Status</th>
-            <th className="px-4 py-2.5 font-medium">Repairs</th>
-            <th className="px-5 py-2.5 text-right font-medium">Updated</th>
+          <tr className="border-b border-[var(--color-border)] bg-[var(--color-card-elevated)] text-[11px] font-medium text-[var(--color-muted-foreground)]">
+            <th className="px-5 py-3 font-medium">Task</th>
+            <th className="px-4 py-3 font-medium">Repository</th>
+            <th className="px-4 py-3 font-medium">Status</th>
+            <th className="px-4 py-3 font-medium">Repairs</th>
+            <th className="px-5 py-3 text-right font-medium">Updated</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-[var(--color-border)]">
@@ -1344,23 +1544,25 @@ function TaskTable({
                   : "hover:bg-[var(--color-card-elevated)]"
               }`}
             >
-              <td className="px-5 py-3.5">
+              <td className="px-5 py-4">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium text-[var(--color-foreground)]">{t.title}</span>
+                  <span className="text-[13px] font-medium text-[var(--color-foreground)]">
+                    {t.title}
+                  </span>
                   {t.autonomy_mode === "auto_draft_pr" && (
-                    <span className="inline-flex items-center gap-0.5 rounded-[2px] border border-[var(--color-border-strong)] bg-[var(--color-muted)] px-1.5 py-0.5 font-mono text-[9px] font-medium uppercase tracking-[0.06em] text-[var(--color-foreground)]">
+                    <span className="inline-flex items-center gap-0.5 rounded-full border border-[var(--color-border-strong)] bg-[var(--color-muted)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--color-foreground)]">
                       <Zap aria-hidden={true} className="h-2.5 w-2.5" />
-                      AUTO
+                      Auto
                     </span>
                   )}
                   {t.pr_number ? (
-                    <span className="inline-flex items-center gap-0.5 rounded-[2px] border border-[var(--color-border-strong)] bg-[var(--color-card-elevated)] px-1.5 py-0.5 font-mono text-[9px] font-medium uppercase tracking-[0.06em] text-[var(--color-foreground)]">
+                    <span className="inline-flex items-center gap-0.5 rounded-full border border-[var(--color-border)] bg-[var(--color-card-elevated)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--color-foreground)]">
                       <GitPullRequest aria-hidden={true} className="h-2.5 w-2.5" />
                       PR #{t.pr_number}
                     </span>
                   ) : null}
                   {t.priority >= 5 && (
-                    <span className="rounded-[2px] border border-[var(--color-border-strong)] px-1.5 py-0.5 font-mono text-[9px] font-medium text-[var(--color-foreground)]">
+                    <span className="rounded-full border border-[var(--color-border-strong)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--color-foreground)]">
                       P{t.priority}
                     </span>
                   )}
@@ -1375,16 +1577,16 @@ function TaskTable({
                   )}
                 </div>
               </td>
-              <td className="px-4 py-3.5 font-mono text-[var(--color-muted-foreground)]">
+              <td className="px-4 py-4 font-mono text-[var(--color-muted-foreground)]">
                 {repoNameById[t.repository_id] || t.repository_id}
               </td>
-              <td className="px-4 py-3.5">
+              <td className="px-4 py-4">
                 <StatusBadge status={t.status} />
               </td>
-              <td className="px-4 py-3.5 font-mono tabular-nums text-[var(--color-muted-foreground)]">
+              <td className="px-4 py-4 font-mono tabular-nums text-[var(--color-muted-foreground)]">
                 {t.repair_attempts}/{t.max_repair_attempts}
               </td>
-              <td className="px-5 py-3.5 text-right font-mono tabular-nums text-[var(--color-muted-foreground)]">
+              <td className="px-5 py-4 text-right font-mono tabular-nums text-[var(--color-muted-foreground)]">
                 {formatRelativeTime(t.updated_at)}
               </td>
             </tr>
@@ -1404,33 +1606,28 @@ function TaskKanbanBoard({
   repoNameById: Record<string, string>;
   onSelect: (id: string) => void;
 }) {
-  const columns: { code: string; title: string; accent: string; statuses: Task["status"][] }[] = [
+  const columns: { title: string; accent: string; statuses: Task["status"][] }[] = [
     {
-      code: "01",
       title: "Intake",
       accent: "bg-[var(--color-dot-idle)]",
       statuses: ["queued", "analyzing"],
     },
     {
-      code: "02",
       title: "Plan Gate",
       accent: "bg-[var(--color-warn)]",
       statuses: ["awaiting_plan_approval"],
     },
     {
-      code: "03",
       title: "Executing",
       accent: "bg-[var(--color-ink)]",
       statuses: ["implementing", "verifying", "repairing", "reviewing", "creating_pr"],
     },
     {
-      code: "04",
       title: "Escalated",
       accent: "bg-[var(--color-danger)]",
       statuses: ["needs_human", "failed", "rejected", "cancelled"],
     },
     {
-      code: "05",
       title: "Draft PR",
       accent: "bg-[var(--color-ok)]",
       statuses: ["pr_created"],
@@ -1438,25 +1635,28 @@ function TaskKanbanBoard({
   ];
 
   return (
-    <div className="grid grid-cols-1 gap-px bg-[var(--color-border)] md:grid-cols-2 xl:grid-cols-5">
+    <div className="grid grid-cols-1 gap-3 p-4 md:grid-cols-2 xl:grid-cols-5">
       {columns.map((col) => {
         const colTasks = tasks.filter((t) => col.statuses.includes(t.status));
         return (
-          <div key={col.title} className="flex min-h-[320px] flex-col bg-[var(--color-card-elevated)]">
-            <div className="flex items-center justify-between border-b border-[var(--color-border)] bg-[var(--color-card)] px-3.5 py-2.5">
-              <span className="flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--color-foreground)]">
-                <span className={`h-1.5 w-1.5 ${col.accent}`} />
-                {col.code} {col.title}
+          <div
+            key={col.title}
+            className="flex min-h-[340px] flex-col rounded-2xl border border-[var(--color-border)] bg-[var(--color-card-elevated)] p-2.5"
+          >
+            <div className="flex items-center justify-between px-2 py-2">
+              <span className="flex items-center gap-2 text-xs font-semibold text-[var(--color-foreground)]">
+                <span className={`h-2 w-2 rounded-full ${col.accent}`} />
+                {col.title}
               </span>
-              <span className="font-mono text-[11px] font-semibold tabular-nums text-[var(--color-muted-foreground)]">
+              <span className="rounded-full bg-[var(--color-card)] px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-[var(--color-muted-foreground)]">
                 {colTasks.length}
               </span>
             </div>
 
-            <div className="flex-1 space-y-2 p-2.5">
+            <div className="mt-1 flex-1 space-y-2">
               {colTasks.length === 0 ? (
-                <div className="arch-hatch border border-dashed border-[var(--color-border)] py-10 text-center font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--color-muted-foreground)]">
-                  EMPTY
+                <div className="arch-hatch rounded-xl border border-dashed border-[var(--color-border)] py-10 text-center text-xs text-[var(--color-muted-foreground)]">
+                  Empty
                 </div>
               ) : (
                 colTasks.map((t) => (
@@ -1464,7 +1664,7 @@ function TaskKanbanBoard({
                     key={t.id}
                     type="button"
                     onClick={() => onSelect(t.id)}
-                    className="w-full cursor-pointer border border-[var(--color-border)] bg-[var(--color-card)] p-3 text-left transition-colors hover:border-[var(--color-ink)]"
+                    className="w-full cursor-pointer rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-3.5 text-left shadow-xs transition-colors hover:border-[var(--color-border-strong)]"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <StatusBadge status={t.status} />
@@ -1481,7 +1681,9 @@ function TaskKanbanBoard({
                       {repoNameById[t.repository_id] || t.repository_id}
                     </p>
                     <div className="mt-2.5 flex items-center justify-between border-t border-[var(--color-border)] pt-2 font-mono text-[10px] tabular-nums text-[var(--color-muted-foreground)]">
-                      <span>repairs {t.repair_attempts}/{t.max_repair_attempts}</span>
+                      <span>
+                        repairs {t.repair_attempts}/{t.max_repair_attempts}
+                      </span>
                       <span>{formatRelativeTime(t.updated_at)}</span>
                     </div>
                   </button>

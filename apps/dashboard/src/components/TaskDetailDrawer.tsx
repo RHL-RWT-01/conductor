@@ -399,7 +399,7 @@ export function TaskDetailDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-[var(--color-backdrop)] backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex justify-end bg-[var(--color-backdrop)] p-0 backdrop-blur-[2px] sm:p-3"
       role="dialog"
       aria-modal="true"
       aria-labelledby="task-drawer-title"
@@ -407,7 +407,7 @@ export function TaskDetailDrawer({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex h-full w-full max-w-4xl flex-col border-l border-[var(--color-border-strong)] bg-[var(--color-background)]">
+      <div className="flex h-full w-full max-w-4xl flex-col overflow-hidden border border-[var(--color-border)] bg-[var(--color-card)] shadow-[var(--shadow-popover)] sm:rounded-2xl">
         {/* Header */}
         <div className="border-b border-[var(--color-border)] bg-[var(--color-card)] px-6 pt-5">
           <div className="flex items-start justify-between gap-4">
@@ -468,7 +468,7 @@ export function TaskDetailDrawer({
                 type="button"
                 onClick={onClose}
                 aria-label="Close task inspector"
-                className="cursor-pointer rounded-[2px] border border-[var(--color-border)] p-1.5 text-[var(--color-muted-foreground)] transition-colors hover:border-[var(--color-ink)] hover:text-[var(--color-foreground)]"
+                className="cursor-pointer rounded-xl border border-[var(--color-border)] p-1.5 text-[var(--color-muted-foreground)] transition-colors hover:bg-[var(--color-muted)] hover:text-[var(--color-foreground)]"
               >
                 <X aria-hidden={true} className="h-4 w-4" />
               </button>
@@ -483,7 +483,7 @@ export function TaskDetailDrawer({
 
           {/* Human Approval Gate */}
           {task?.status === "awaiting_plan_approval" && (
-            <div className="mt-4 border border-[var(--color-border)] border-l-2 border-l-[var(--color-warn)] bg-[var(--color-card-elevated)] p-4">
+            <div className="mt-4 rounded-2xl border border-[var(--color-warn)]/40 bg-[var(--color-card-elevated)] p-4">
               <div className="flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-[0.08em] text-[var(--color-foreground)]">
                 <AlertTriangle aria-hidden={true} className="h-3.5 w-3.5 shrink-0 text-[var(--color-warn)]" />
                 HUMAN APPROVAL GATE // PLAN SIGN-OFF REQUIRED
@@ -528,7 +528,7 @@ export function TaskDetailDrawer({
                   type="button"
                   disabled={submitting}
                   onClick={() => handlePlanDecision(true)}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] bg-[var(--color-ink)] px-4 py-2 font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--color-on-ink)] transition-colors hover:bg-[var(--color-ink-hover)] disabled:opacity-50"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[var(--color-ink)] px-4 py-2 text-xs font-medium text-[var(--color-on-ink)] transition-colors hover:bg-[var(--color-ink-hover)] disabled:opacity-50"
                 >
                   <CheckCircle2 aria-hidden={true} className="h-3.5 w-3.5" />
                   Approve Plan &amp; Execute
@@ -537,7 +537,7 @@ export function TaskDetailDrawer({
                   type="button"
                   disabled={submitting}
                   onClick={() => handlePlanDecision(false)}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] border border-[var(--color-border-strong)] px-4 py-2 font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--color-muted-foreground)] transition-colors hover:border-[var(--color-danger)] hover:text-[var(--color-danger-text)] disabled:opacity-50"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--color-border-strong)] px-4 py-2 text-xs font-medium text-[var(--color-muted-foreground)] transition-colors hover:border-[var(--color-danger)] hover:text-[var(--color-danger-text)] disabled:opacity-50"
                 >
                   <XCircle aria-hidden={true} className="h-3.5 w-3.5" />
                   Reject Plan

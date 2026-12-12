@@ -74,7 +74,7 @@ export function RepoDetailModal({ repo, onClose, onUpdated }: RepoDetailModalPro
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto border border-[var(--color-border-strong)] bg-[var(--color-card)]">
+      <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] shadow-[var(--shadow-popover)]">
         <div className="flex items-start justify-between border-b border-[var(--color-border)] px-6 py-4">
           <div>
             <span className="section-eyebrow">REPOSITORY PROFILE &amp; POLICY</span>
@@ -96,7 +96,7 @@ export function RepoDetailModal({ repo, onClose, onUpdated }: RepoDetailModalPro
             type="button"
             onClick={onClose}
             aria-label="Close repository modal"
-            className="cursor-pointer rounded-[2px] border border-[var(--color-border)] p-1.5 text-[var(--color-muted-foreground)] hover:border-[var(--color-ink)] hover:text-[var(--color-foreground)]"
+            className="cursor-pointer rounded-xl border border-[var(--color-border)] p-1.5 text-[var(--color-muted-foreground)] hover:bg-[var(--color-muted)] hover:text-[var(--color-foreground)]"
           >
             <X aria-hidden={true} className="h-4 w-4" />
           </button>

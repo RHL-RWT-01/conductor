@@ -48,36 +48,33 @@ export function PipelineStepper({ status }: { status: TaskStatus }) {
 
   return (
     <nav aria-label="Task Pipeline Progress" className="w-full overflow-x-auto">
-      <ol className="grid min-w-[560px] grid-cols-7 gap-px border border-[var(--color-border)] bg-[var(--color-border)]">
+      <ol className="grid min-w-[560px] grid-cols-7 gap-1.5">
         {STAGES.map((stage, idx) => {
           const completed = isAllDone || idx < activeIdx;
           const active = !isAllDone && idx === activeIdx;
 
-          let barColor = "bg-transparent";
+          let ringClass = "border-[var(--color-border)] bg-[var(--color-card-elevated)]";
           let textClass = "text-[var(--color-muted-foreground)]";
-          let cellBg = "bg-[var(--color-card-elevated)]";
 
           if (completed) {
-            barColor = "bg-[var(--color-ink)]";
+            ringClass = "border-[var(--color-border-strong)] bg-[var(--color-card)]";
             textClass = "text-[var(--color-foreground)]";
-            cellBg = "bg-[var(--color-card)]";
           } else if (active && isError) {
-            barColor = "bg-[var(--color-danger)]";
+            ringClass = "border-[var(--color-danger)]/60 bg-[var(--color-card)]";
             textClass = "text-[var(--color-danger-text)]";
-            cellBg = "bg-[var(--color-card)]";
           } else if (active && isWarning) {
-            barColor = "bg-[var(--color-warn)]";
+            ringClass = "border-[var(--color-warn)]/60 bg-[var(--color-card)]";
             textClass = "text-[var(--color-foreground)]";
-            cellBg = "bg-[var(--color-card)]";
           } else if (active) {
-            barColor = "bg-[var(--color-ink)]";
+            ringClass = "border-[var(--color-ink)] bg-[var(--color-card)]";
             textClass = "text-[var(--color-foreground)]";
-            cellBg = "bg-[var(--color-card)]";
           }
 
           return (
-            <li key={stage.key} className={`relative px-2.5 py-2 ${cellBg}`}>
-              <div className={`absolute inset-x-0 top-0 h-[2px] ${barColor}`} />
+            <li
+              key={stage.key}
+              className={`relative rounded-xl border px-3 py-2 transition-colors ${ringClass}`}
+            >
               <div className="flex items-center justify-between gap-1 font-mono text-[10px]">
                 <span className="text-[var(--color-muted-foreground)]">{stage.code}</span>
                 {completed ? (
@@ -88,12 +85,12 @@ export function PipelineStepper({ status }: { status: TaskStatus }) {
                     className={`h-3 w-3 ${isError ? "text-[var(--color-danger)]" : "text-[var(--color-warn)]"}`}
                   />
                 ) : active ? (
-                  <span className="h-1.5 w-1.5 animate-pulse bg-[var(--color-ink)]" />
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--color-ink)]" />
                 ) : (
-                  <span className="h-1 w-1 bg-[var(--color-border-strong)]" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-border-strong)]" />
                 )}
               </div>
-              <div className={`mt-1 truncate font-mono text-[11px] font-medium ${textClass}`}>
+              <div className={`mt-1 truncate text-xs font-medium ${textClass}`}>
                 {stage.label}
               </div>
             </li>

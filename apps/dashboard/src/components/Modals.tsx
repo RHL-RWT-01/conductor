@@ -58,7 +58,7 @@ export function OnboardRepoModal({ open, onClose, onCreated }: OnboardRepoModalP
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-lg border border-[var(--color-border-strong)] bg-[var(--color-card)]">
+      <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] shadow-[var(--shadow-popover)]">
         <div className="flex items-center justify-between border-b border-[var(--color-border)] px-6 py-4">
           <div>
             <span className="section-eyebrow">STAGE 01 // REPOSITORY ONBOARDING</span>
@@ -133,14 +133,14 @@ export function OnboardRepoModal({ open, onClose, onCreated }: OnboardRepoModalP
             <button
               type="button"
               onClick={onClose}
-              className="cursor-pointer rounded-[2px] border border-[var(--color-border-strong)] px-4 py-2 font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--color-muted-foreground)] hover:border-[var(--color-ink)] hover:text-[var(--color-foreground)]"
+              className="cursor-pointer rounded-full border border-[var(--color-border-strong)] px-4 py-2 text-xs font-medium text-[var(--color-muted-foreground)] hover:bg-[var(--color-muted)] hover:text-[var(--color-foreground)]"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="cursor-pointer rounded-[2px] bg-[var(--color-ink)] px-4 py-2 font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--color-on-ink)] transition-colors hover:bg-[var(--color-accent)] disabled:opacity-50"
+              className="cursor-pointer rounded-full bg-[var(--color-ink)] px-4 py-2 text-xs font-medium text-[var(--color-on-ink)] transition-colors hover:bg-[var(--color-ink-hover)] disabled:opacity-50"
             >
               {submitting ? "Enqueueing..." : "Start Onboarding"}
             </button>
@@ -234,7 +234,7 @@ export function CreateTaskModal({ open, repos, onClose, onCreated }: CreateTaskM
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-lg border border-[var(--color-border-strong)] bg-[var(--color-card)]">
+      <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] shadow-[var(--shadow-popover)]">
         <div className="flex items-center justify-between border-b border-[var(--color-border)] px-6 py-4">
           <div>
             <span className="section-eyebrow">STAGE 02 // TASK INTAKE</span>
@@ -463,14 +463,14 @@ export function CreateTaskModal({ open, repos, onClose, onCreated }: CreateTaskM
             <button
               type="button"
               onClick={onClose}
-              className="cursor-pointer rounded-[2px] border border-[var(--color-border-strong)] px-4 py-2 font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--color-muted-foreground)] hover:border-[var(--color-ink)] hover:text-[var(--color-foreground)]"
+              className="cursor-pointer rounded-full border border-[var(--color-border-strong)] px-4 py-2 text-xs font-medium text-[var(--color-muted-foreground)] hover:bg-[var(--color-muted)] hover:text-[var(--color-foreground)]"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting || repos.length === 0}
-              className="cursor-pointer rounded-[2px] bg-[var(--color-ink)] px-4 py-2 font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--color-on-ink)] transition-colors hover:bg-[var(--color-accent)] disabled:opacity-50"
+              className="cursor-pointer rounded-full bg-[var(--color-ink)] px-4 py-2 text-xs font-medium text-[var(--color-on-ink)] transition-colors hover:bg-[var(--color-ink-hover)] disabled:opacity-50"
             >
               {submitting ? "Submitting..." : "Create & Analyze"}
             </button>

@@ -58,13 +58,13 @@ export function StatusBadge({ status }: { status?: string }) {
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-[2px] border border-[var(--color-border)] bg-[var(--color-card-elevated)] px-2 py-0.5 font-mono text-[10px] font-medium uppercase tracking-[0.06em] ${
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--color-border)] bg-[var(--color-card-elevated)] px-2.5 py-0.5 font-sans text-[11px] font-medium ${
         cfg.text || "text-[var(--color-foreground)]"
       }`}
     >
       <span
         aria-hidden={true}
-        className={`h-1.5 w-1.5 shrink-0 ${cfg.dot} ${cfg.pulse ? "animate-pulse" : ""}`}
+        className={`h-1.5 w-1.5 shrink-0 rounded-full ${cfg.dot} ${cfg.pulse ? "animate-pulse" : ""}`}
       />
       <span>{cfg.label}</span>
     </span>

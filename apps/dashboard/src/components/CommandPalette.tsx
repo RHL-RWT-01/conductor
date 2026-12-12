@@ -317,7 +317,7 @@ export function CommandPalette({
     >
       <div
         onKeyDown={handleKeyDown}
-        className="w-full max-w-xl overflow-hidden border border-[var(--color-border-strong)] bg-[var(--color-card)]"
+        className="w-full max-w-xl overflow-hidden rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] shadow-[var(--shadow-popover)]"
       >
         <div className="flex items-center gap-3 border-b border-[var(--color-border)] px-4 py-3.5">
           <Search aria-hidden={true} className="h-4 w-4 shrink-0 text-[var(--color-muted-foreground)]" />
@@ -362,7 +362,7 @@ export function CommandPalette({
                       )}
                       <div className="flex min-w-0 items-center gap-3">
                         <span
-                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-[2px] border ${
+                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border ${
                             active
                               ? "border-[var(--color-ink)] bg-[var(--color-ink)] text-[var(--color-on-ink)]"
                               : "border-[var(--color-border)] bg-[var(--color-card-elevated)] text-[var(--color-muted-foreground)]"
@@ -403,17 +403,17 @@ export function CommandPalette({
           )}
         </div>
 
-        <div className="flex items-center justify-between border-t border-[var(--color-terminal-border)] bg-[var(--color-terminal)] px-4 py-2 font-mono text-[10px] text-[var(--color-terminal-subtle)]">
+        <div className="flex items-center justify-between border-t border-[var(--color-border)] bg-[var(--color-card-elevated)] px-4 py-2.5 text-[11px] text-[var(--color-muted-foreground)]">
           <div className="flex items-center gap-3">
             <span className="inline-flex items-center gap-1">
-              <span className="kbd-chip-dark">↑</span>
-              <span className="kbd-chip-dark">↓</span> NAVIGATE
+              <span className="kbd-chip">↑</span>
+              <span className="kbd-chip">↓</span> Navigate
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="kbd-chip-dark">↵</span> EXECUTE
+              <span className="kbd-chip">↵</span> Select
             </span>
           </div>
-          <span>CONDUCTOR // ⌘K</span>
+          <span className="font-mono text-[10px]">Conductor · ⌘K</span>
         </div>
       </div>
     </div>

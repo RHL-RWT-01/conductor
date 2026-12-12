@@ -3,105 +3,113 @@
 :root {
   color-scheme: light;
 
-  /* Engineering Factory — Minimalist Monochrome (Light) */
-  --color-background: #F7F7F5;
-  --color-background-deep: #EFEFE9;
-  --color-foreground: #141413;
+  /* Conductor — Deel-inspired Minimalist Monochrome (Light) */
+  --color-background: #F3F4F6;
+  --color-background-deep: #E5E7EB;
+  --color-foreground: #111113;
   --color-card: #FFFFFF;
-  --color-card-elevated: #FAFAF8;
-  --color-card-foreground: #141413;
+  --color-card-elevated: #F8F9FA;
+  --color-card-foreground: #111113;
 
-  --color-ink: #141413;
-  --color-ink-hover: #2E2E2B;
-  --color-on-ink: #FAFAFA;
+  --color-ink: #111113;
+  --color-ink-hover: #27272A;
+  --color-on-ink: #FFFFFF;
 
-  --color-terminal: #141413;
-  --color-terminal-border: rgba(255, 255, 255, 0.14);
-  --color-terminal-fg: #F3F3F0;
-  --color-terminal-subtle: #9A9992;
+  --color-terminal: #111113;
+  --color-terminal-border: rgba(255, 255, 255, 0.12);
+  --color-terminal-fg: #F4F4F5;
+  --color-terminal-subtle: #A1A1AA;
 
-  --color-accent: #141413;
-  --color-accent-hover: #2E2E2B;
-  --color-on-accent: #FAFAFA;
+  --color-accent: #111113;
+  --color-accent-hover: #27272A;
+  --color-on-accent: #FFFFFF;
 
-  --color-muted: #F0EFEA;
-  --color-muted-foreground: #6B6A65;
-  --color-border: #E3E2DC;
-  --color-border-strong: #C9C7BE;
+  --color-muted: #F1F2F4;
+  --color-muted-foreground: #6B7280;
+  --color-border: #E5E7EB;
+  --color-border-strong: #D1D5DB;
 
-  /* Quiet desaturated semantic tones */
-  --color-ok: #3B7257;
-  --color-warn: #8F6830;
-  --color-danger: #9B3C3C;
-  --color-danger-text: #7A2E2E;
-  --color-dot-idle: #A8A7A0;
+  /* Restrained semantic tones */
+  --color-ok: #2E7D5B;
+  --color-warn: #A16207;
+  --color-danger: #B42318;
+  --color-danger-text: #912018;
+  --color-dot-idle: #9CA3AF;
 
   /* Tonal monochrome chart bars */
-  --color-bar-1: #141413;
-  --color-bar-2: #575652;
-  --color-bar-3: #8F8E87;
-  --color-bar-4: #C4C2BA;
+  --color-bar-1: #111113;
+  --color-bar-2: #52525B;
+  --color-bar-3: #8E8E98;
+  --color-bar-4: #D4D4D8;
 
-  --color-skeleton-a: #F0EFEA;
-  --color-skeleton-b: #E6E5DF;
-  --color-hatch: rgba(20, 20, 19, 0.025);
-  --color-backdrop: rgba(20, 20, 19, 0.55);
-  --color-scrollbar-thumb: #D0CFC8;
-  --color-scrollbar-hover: #A5A49C;
+  --color-skeleton-a: #F1F2F4;
+  --color-skeleton-b: #E5E7EB;
+  --color-hatch: rgba(17, 17, 19, 0.025);
+  --color-backdrop: rgba(17, 17, 19, 0.42);
+  --color-scrollbar-thumb: #D1D5DB;
+  --color-scrollbar-hover: #9CA3AF;
 
-  --color-ring: #141413;
+  --shadow-shell: 0 1px 2px rgba(17, 17, 19, 0.04), 0 8px 24px -10px rgba(17, 17, 19, 0.08);
+  --shadow-card: 0 1px 2px rgba(17, 17, 19, 0.03), 0 2px 8px -2px rgba(17, 17, 19, 0.04);
+  --shadow-popover: 0 20px 44px -12px rgba(17, 17, 19, 0.18), 0 4px 12px rgba(17, 17, 19, 0.06);
+
+  --color-ring: #111113;
 }
 
 html.dark {
   color-scheme: dark;
 
-  /* Engineering Factory — Minimalist Monochrome (Dark) */
-  --color-background: #0A0A09;
-  --color-background-deep: #050504;
-  --color-foreground: #F2F2EE;
-  --color-card: #121211;
-  --color-card-elevated: #171715;
-  --color-card-foreground: #F2F2EE;
+  /* Conductor — Deel-inspired Minimalist Monochrome (Dark) */
+  --color-background: #09090B;
+  --color-background-deep: #050506;
+  --color-foreground: #FAFAFA;
+  --color-card: #121215;
+  --color-card-elevated: #18181C;
+  --color-card-foreground: #FAFAFA;
 
-  --color-ink: #F2F2EE;
-  --color-ink-hover: #D9D9D2;
-  --color-on-ink: #0A0A09;
+  --color-ink: #FAFAFA;
+  --color-ink-hover: #E4E4E7;
+  --color-on-ink: #09090B;
 
-  --color-terminal: #070706;
-  --color-terminal-border: #252522;
-  --color-terminal-fg: #ECECE8;
-  --color-terminal-subtle: #82817B;
+  --color-terminal: #0A0A0C;
+  --color-terminal-border: #26262B;
+  --color-terminal-fg: #F4F4F5;
+  --color-terminal-subtle: #8E8E98;
 
-  --color-accent: #F2F2EE;
-  --color-accent-hover: #D9D9D2;
-  --color-on-accent: #0A0A09;
+  --color-accent: #FAFAFA;
+  --color-accent-hover: #E4E4E7;
+  --color-on-accent: #09090B;
 
-  --color-muted: #1D1D1A;
-  --color-muted-foreground: #8F8E88;
-  --color-border: #242421;
-  --color-border-strong: #3A3A35;
+  --color-muted: #1E1E24;
+  --color-muted-foreground: #9CA3AF;
+  --color-border: #232329;
+  --color-border-strong: #34343D;
 
-  /* Desaturated semantic tones tuned for dark-mode legibility */
-  --color-ok: #5B9979;
-  --color-warn: #B88E4A;
-  --color-danger: #C26060;
-  --color-danger-text: #D88A8A;
-  --color-dot-idle: #5C5B56;
+  /* Restrained semantic tones tuned for dark-mode legibility */
+  --color-ok: #52A87E;
+  --color-warn: #D4A14B;
+  --color-danger: #D9635B;
+  --color-danger-text: #EC8B84;
+  --color-dot-idle: #6B7280;
 
   /* Tonal monochrome chart bars */
-  --color-bar-1: #F2F2EE;
-  --color-bar-2: #9A9992;
-  --color-bar-3: #5C5B56;
-  --color-bar-4: #363632;
+  --color-bar-1: #FAFAFA;
+  --color-bar-2: #A1A1AA;
+  --color-bar-3: #63636E;
+  --color-bar-4: #36363F;
 
-  --color-skeleton-a: #191917;
-  --color-skeleton-b: #242420;
-  --color-hatch: rgba(255, 255, 255, 0.03);
-  --color-backdrop: rgba(0, 0, 0, 0.72);
-  --color-scrollbar-thumb: #2D2D29;
-  --color-scrollbar-hover: #464640;
+  --color-skeleton-a: #1A1A1F;
+  --color-skeleton-b: #24242B;
+  --color-hatch: rgba(255, 255, 255, 0.028);
+  --color-backdrop: rgba(0, 0, 0, 0.7);
+  --color-scrollbar-thumb: #2D2D35;
+  --color-scrollbar-hover: #454552;
 
-  --color-ring: #F2F2EE;
+  --shadow-shell: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px -12px rgba(0, 0, 0, 0.65);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-popover: 0 24px 48px -12px rgba(0, 0, 0, 0.78);
+
+  --color-ring: #FAFAFA;
 }
 
 @theme inline {
@@ -119,54 +127,38 @@ body {
 .arch-panel {
   background-color: var(--color-card);
   border: 1px solid var(--color-border);
+  border-radius: 16px;
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
 }
 
 .arch-panel-subtle {
   background-color: var(--color-card-elevated);
   border: 1px solid var(--color-border);
+  border-radius: 14px;
 }
 
 .arch-terminal {
   background-color: var(--color-terminal);
   color: var(--color-terminal-fg);
   border: 1px solid var(--color-terminal-border);
+  border-radius: 14px;
+  overflow: hidden;
 }
 
 .arch-crosshair {
   position: relative;
 }
 
-.arch-crosshair::before,
-.arch-crosshair::after {
-  content: "+";
-  position: absolute;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 1;
-  color: var(--color-border-strong);
-  pointer-events: none;
-  user-select: none;
-}
-
-.arch-crosshair::before {
-  top: -6px;
-  left: -4px;
-}
-
-.arch-crosshair::after {
-  bottom: -6px;
-  right: -4px;
-}
-
 .kbd-chip {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 1.25rem;
-  height: 1.25rem;
-  padding: 0 0.3rem;
-  border-radius: 2px;
-  border: 1px solid var(--color-border-strong);
+  min-width: 1.35rem;
+  height: 1.35rem;
+  padding: 0 0.35rem;
+  border-radius: 6px;
+  border: 1px solid var(--color-border);
   background: var(--color-card);
   font-family: var(--font-mono);
   font-size: 10px;
@@ -179,12 +171,12 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 1.25rem;
-  height: 1.25rem;
-  padding: 0 0.3rem;
-  border-radius: 2px;
+  min-width: 1.35rem;
+  height: 1.35rem;
+  padding: 0 0.35rem;
+  border-radius: 6px;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.06);
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 500;
@@ -192,10 +184,10 @@ body {
 }
 
 .section-eyebrow {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.12em;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--color-muted-foreground);
 }
@@ -206,6 +198,7 @@ body {
 }
 
 .skeleton {
+  border-radius: 8px;
   background: linear-gradient(
     90deg,
     var(--color-skeleton-a) 25%,
@@ -217,13 +210,8 @@ body {
 }
 
 .arch-hatch {
-  background-image: repeating-linear-gradient(
-    -45deg,
-    transparent,
-    transparent 8px,
-    var(--color-hatch) 8px,
-    var(--color-hatch) 9px
-  );
+  background-image: radial-gradient(var(--color-hatch) 1px, transparent 1px);
+  background-size: 12px 12px;
 }
 
 ::-webkit-scrollbar {
@@ -232,12 +220,12 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--color-background);
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
   background: var(--color-scrollbar-thumb);
-  border-radius: 0px;
+  border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {

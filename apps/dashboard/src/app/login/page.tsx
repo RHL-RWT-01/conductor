@@ -64,16 +64,16 @@ export default function LoginPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-[var(--color-background)] p-6">
-      <div className="arch-panel arch-crosshair w-full max-w-md p-8">
+      <div className="arch-panel w-full max-w-md p-8 shadow-[var(--shadow-popover)]">
         <div className="flex items-center gap-2.5">
           <span
             aria-hidden={true}
-            className="grid h-6 w-6 shrink-0 grid-cols-2 gap-[2px] bg-[var(--color-ink)] p-[3px]"
+            className="grid h-7 w-7 shrink-0 grid-cols-2 gap-[2px] rounded-[7px] bg-[var(--color-ink)] p-[4px]"
           >
-            <span className="bg-[var(--color-on-ink)]" />
-            <span className="bg-[var(--color-on-ink)]/30" />
-            <span className="bg-[var(--color-on-ink)]/55" />
-            <span className="bg-[var(--color-on-ink)]" />
+            <span className="rounded-[1px] bg-[var(--color-on-ink)]" />
+            <span className="rounded-[1px] bg-[var(--color-on-ink)]/30" />
+            <span className="rounded-[1px] bg-[var(--color-on-ink)]/55" />
+            <span className="rounded-[1px] bg-[var(--color-on-ink)]" />
           </span>
           <div>
             <div className="font-sans text-sm font-semibold tracking-[-0.02em] text-[var(--color-foreground)]">
@@ -102,7 +102,7 @@ export default function LoginPage() {
           {status?.github_enabled && (
             <a
               href="/api/auth/github"
-              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-[2px] bg-[var(--color-ink)] px-4 py-2.5 font-mono text-xs font-medium uppercase tracking-[0.06em] text-[var(--color-on-ink)] transition-colors hover:bg-[var(--color-ink-hover)]"
+              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[var(--color-ink)] px-4 py-2.5 text-xs font-medium text-[var(--color-on-ink)] transition-colors hover:bg-[var(--color-ink-hover)]"
             >
               <Github aria-hidden={true} className="h-4 w-4" />
               Continue with GitHub
@@ -153,7 +153,7 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-[2px] border border-[var(--color-ink)] bg-[var(--color-ink)] px-4 py-2.5 font-mono text-xs font-medium uppercase tracking-[0.06em] text-[var(--color-on-ink)] transition-colors hover:bg-[var(--color-ink-hover)] disabled:opacity-50"
+                className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[var(--color-ink)] px-4 py-2.5 text-xs font-medium text-[var(--color-on-ink)] transition-colors hover:bg-[var(--color-ink-hover)] disabled:opacity-50"
               >
                 <Lock aria-hidden={true} className="h-3.5 w-3.5" />
                 {submitting ? "Verifying..." : "Sign In"}
