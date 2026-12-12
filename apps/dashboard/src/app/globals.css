@@ -3,31 +3,37 @@
 :root {
   color-scheme: light;
 
-  /* Conductor — Deel-inspired Minimalist Monochrome (Light) */
-  --color-background: #F3F4F6;
-  --color-background-deep: #E5E7EB;
-  --color-foreground: #111113;
-  --color-card: #FFFFFF;
-  --color-card-elevated: #F8F9FA;
-  --color-card-foreground: #111113;
+  /* Conductor — Deel-Inspired Minimalist Monochrome (Light) */
+  --color-chrome: #ECEEF2;
+  --color-chrome-pill: #E0E3E9;
+  --color-chrome-pill-hover: #D5D9E1;
+  --color-sheet: #F9FAFB;
+  --color-tray: #F2F3F6;
 
-  --color-ink: #111113;
-  --color-ink-hover: #27272A;
+  --color-background: #ECEEF2;
+  --color-background-deep: #E0E3E9;
+  --color-foreground: #141416;
+  --color-card: #FFFFFF;
+  --color-card-elevated: #F5F6F8;
+  --color-card-foreground: #141416;
+
+  --color-ink: #141416;
+  --color-ink-hover: #2C2C30;
   --color-on-ink: #FFFFFF;
 
-  --color-terminal: #111113;
+  --color-terminal: #121215;
   --color-terminal-border: rgba(255, 255, 255, 0.12);
   --color-terminal-fg: #F4F4F5;
   --color-terminal-subtle: #A1A1AA;
 
-  --color-accent: #111113;
-  --color-accent-hover: #27272A;
+  --color-accent: #141416;
+  --color-accent-hover: #2C2C30;
   --color-on-accent: #FFFFFF;
 
-  --color-muted: #F1F2F4;
-  --color-muted-foreground: #6B7280;
-  --color-border: #E5E7EB;
-  --color-border-strong: #D1D5DB;
+  --color-muted: #EFEFF3;
+  --color-muted-foreground: #666A73;
+  --color-border: #E7E9EE;
+  --color-border-strong: #D2D6DF;
 
   /* Restrained semantic tones */
   --color-ok: #2E7D5B;
@@ -37,53 +43,59 @@
   --color-dot-idle: #9CA3AF;
 
   /* Tonal monochrome chart bars */
-  --color-bar-1: #111113;
+  --color-bar-1: #141416;
   --color-bar-2: #52525B;
   --color-bar-3: #8E8E98;
   --color-bar-4: #D4D4D8;
 
-  --color-skeleton-a: #F1F2F4;
-  --color-skeleton-b: #E5E7EB;
-  --color-hatch: rgba(17, 17, 19, 0.025);
-  --color-backdrop: rgba(17, 17, 19, 0.42);
-  --color-scrollbar-thumb: #D1D5DB;
-  --color-scrollbar-hover: #9CA3AF;
+  --color-skeleton-a: #ECEEF2;
+  --color-skeleton-b: #E1E4EB;
+  --color-hatch: rgba(20, 20, 22, 0.03);
+  --color-backdrop: rgba(20, 20, 22, 0.42);
+  --color-scrollbar-thumb: #CFD4DE;
+  --color-scrollbar-hover: #AEB5C3;
 
-  --shadow-shell: 0 1px 2px rgba(17, 17, 19, 0.04), 0 8px 24px -10px rgba(17, 17, 19, 0.08);
-  --shadow-card: 0 1px 2px rgba(17, 17, 19, 0.03), 0 2px 8px -2px rgba(17, 17, 19, 0.04);
-  --shadow-popover: 0 20px 44px -12px rgba(17, 17, 19, 0.18), 0 4px 12px rgba(17, 17, 19, 0.06);
+  --shadow-shell: 0 1px 3px rgba(20, 20, 22, 0.04), 0 8px 24px -10px rgba(20, 20, 22, 0.07);
+  --shadow-card: 0 1px 2px rgba(20, 20, 22, 0.03), 0 2px 6px -1px rgba(20, 20, 22, 0.03);
+  --shadow-popover: 0 20px 44px -12px rgba(20, 20, 22, 0.18), 0 4px 12px rgba(20, 20, 22, 0.06);
 
-  --color-ring: #111113;
+  --color-ring: #141416;
 }
 
 html.dark {
   color-scheme: dark;
 
-  /* Conductor — Deel-inspired Minimalist Monochrome (Dark) */
-  --color-background: #09090B;
-  --color-background-deep: #050506;
+  /* Conductor — Deel-Inspired Minimalist Monochrome (Dark) */
+  --color-chrome: #0A0A0D;
+  --color-chrome-pill: #17171D;
+  --color-chrome-pill-hover: #21212A;
+  --color-sheet: #121216;
+  --color-tray: #17171C;
+
+  --color-background: #0A0A0D;
+  --color-background-deep: #060608;
   --color-foreground: #FAFAFA;
-  --color-card: #121215;
-  --color-card-elevated: #18181C;
+  --color-card: #1B1B21;
+  --color-card-elevated: #212128;
   --color-card-foreground: #FAFAFA;
 
   --color-ink: #FAFAFA;
   --color-ink-hover: #E4E4E7;
-  --color-on-ink: #09090B;
+  --color-on-ink: #0A0A0D;
 
-  --color-terminal: #0A0A0C;
-  --color-terminal-border: #26262B;
+  --color-terminal: #0B0B0E;
+  --color-terminal-border: #272730;
   --color-terminal-fg: #F4F4F5;
   --color-terminal-subtle: #8E8E98;
 
   --color-accent: #FAFAFA;
   --color-accent-hover: #E4E4E7;
-  --color-on-accent: #09090B;
+  --color-on-accent: #0A0A0D;
 
-  --color-muted: #1E1E24;
+  --color-muted: #23232B;
   --color-muted-foreground: #9CA3AF;
-  --color-border: #232329;
-  --color-border-strong: #34343D;
+  --color-border: #262630;
+  --color-border-strong: #373745;
 
   /* Restrained semantic tones tuned for dark-mode legibility */
   --color-ok: #52A87E;
@@ -98,15 +110,15 @@ html.dark {
   --color-bar-3: #63636E;
   --color-bar-4: #36363F;
 
-  --color-skeleton-a: #1A1A1F;
-  --color-skeleton-b: #24242B;
-  --color-hatch: rgba(255, 255, 255, 0.028);
-  --color-backdrop: rgba(0, 0, 0, 0.7);
-  --color-scrollbar-thumb: #2D2D35;
-  --color-scrollbar-hover: #454552;
+  --color-skeleton-a: #1C1C22;
+  --color-skeleton-b: #272730;
+  --color-hatch: rgba(255, 255, 255, 0.03);
+  --color-backdrop: rgba(0, 0, 0, 0.72);
+  --color-scrollbar-thumb: #2F2F3A;
+  --color-scrollbar-hover: #474757;
 
-  --shadow-shell: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px -12px rgba(0, 0, 0, 0.65);
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-shell: 0 1px 3px rgba(0, 0, 0, 0.45), 0 12px 32px -12px rgba(0, 0, 0, 0.65);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28);
   --shadow-popover: 0 24px 48px -12px rgba(0, 0, 0, 0.78);
 
   --color-ring: #FAFAFA;
@@ -118,10 +130,16 @@ html.dark {
 }
 
 body {
-  background-color: var(--color-background);
+  background-color: var(--color-chrome);
   color: var(--color-foreground);
   min-height: 100vh;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+.arch-tray {
+  background-color: var(--color-tray);
+  border-radius: 20px;
+  padding: 16px;
 }
 
 .arch-panel {
@@ -158,7 +176,7 @@ body {
   height: 1.35rem;
   padding: 0 0.35rem;
   border-radius: 6px;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-strong);
   background: var(--color-card);
   font-family: var(--font-mono);
   font-size: 10px;

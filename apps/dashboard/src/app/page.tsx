@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity,
   AlertTriangle,
-  ArrowUpRight,
+  ChevronRight,
   CheckCircle2,
   FlaskConical,
   FolderGit2,
@@ -60,7 +60,7 @@ function FactoryMark() {
   return (
     <span
       aria-hidden={true}
-      className="grid h-7 w-7 shrink-0 grid-cols-2 gap-[2px] rounded-[7px] bg-[var(--color-ink)] p-[4px]"
+      className="grid h-6 w-6 shrink-0 grid-cols-2 gap-[2px] rounded-[6px] bg-[var(--color-ink)] p-[3.5px]"
     >
       <span className="rounded-[1px] bg-[var(--color-on-ink)]" />
       <span className="rounded-[1px] bg-[var(--color-on-ink)]/30" />
@@ -377,6 +377,16 @@ function ControlPlaneShell() {
     if (!demoMode) void refresh(true);
   };
 
+  const handleToggleDemo = () => {
+    const next = !demoMode;
+    setDemoMode(next);
+    showToast(
+      next
+        ? "Interactive Demo Mode enabled — inspect plans, live logs, triggers, and Draft PRs."
+        : "Reconnected to live Conductor API mode.",
+    );
+  };
+
   const enabledTriggersCount = useMemo(
     () => triggers.filter((t) => t.enabled).length,
     [triggers],
@@ -389,7 +399,7 @@ function ControlPlaneShell() {
     badge?: number;
     badgeTone?: "warn" | "neutral";
   }[] = [
-    { id: "overview", label: "Overview", icon: LayoutGrid },
+    { id: "overview", label: "Home", icon: LayoutGrid },
     {
       id: "tasks",
       label: "Tasks & Gates",
@@ -404,519 +414,374 @@ function ControlPlaneShell() {
       icon: Zap,
       badge: enabledTriggersCount > 0 ? enabledTriggersCount : undefined,
     },
-    { id: "workflows", label: "Workflow Engine", icon: Activity },
+    { id: "workflows", label: "Workflows", icon: Activity },
   ];
 
-  const sectionMeta: Record<NavSection, { label: string; title: string; subtitle: string }> = {
+  const sectionMeta: Record<NavSection, { title: string; subtitle: string }> = {
     overview: {
-      label: "Overview",
-      title: "Operations & Telemetry",
-      subtitle: "Live reliability metrics, human approval gates, and active engineering pipelines.",
+      title: authUser ? `Hey, ${authUser.name || authUser.login}` : "Operations & Telemetry",
+      subtitle: "Live reliability metrics, human approval gates, and autonomous engineering pipelines.",
     },
     tasks: {
-      label: "Tasks & Gates",
       title: "Engineering Tasks",
       subtitle: "Inspect structured plans, stream live logs, verify offline evidence, and review Draft PRs.",
     },
     repos: {
-      label: "Repositories",
-      title: "Onboarded Repositories",
-      subtitle: "Detected stack manifests, baseline check health, model routing, and concurrency limits.",
+      title: "Repositories",
+      subtitle: "Detected stack manifests, baseline health, model routing, and concurrency limits.",
     },
     triggers: {
-      label: "Triggers",
-      title: "Webhooks, Schedules & Guardrails",
-      subtitle: "HMAC-SHA256 inbound routing, deduplication cooldowns, recursion caps, and UTC spend limits.",
+      title: "Triggers & Guardrails",
+      subtitle: "HMAC-SHA256 webhooks, recurring schedules, cooldowns, recursion caps, and UTC spend limits.",
     },
     workflows: {
-      label: "Workflow Engine",
-      title: "Durable Workflow Runs",
+      title: "Durable Workflows",
       subtitle: "PostgreSQL lease-locked execution, step checkpoint replay, and durable signal orchestration.",
     },
   };
 
-  const handleToggleDemo = () => {
-    const next = !demoMode;
-    setDemoMode(next);
-    showToast(
-      next
-        ? "Interactive Demo Mode enabled — inspect plans, live logs, triggers, and Draft PRs."
-        : "Reconnected to live Conductor API mode.",
-    );
-  };
+  const statusDotClass = demoMode
+    ? "bg-[var(--color-warn)]"
+    : apiOnline === true
+      ? "bg-[var(--color-ok)]"
+      : apiOnline === false
+        ? "bg-[var(--color-danger)]"
+        : "bg-[var(--color-warn)]";
 
-  const renderSidebarContent = (collapsed: boolean) => {
-    const statusDotClass = demoMode
-      ? "bg-[var(--color-warn)]"
-      : apiOnline === true
-        ? "bg-[var(--color-ok)]"
-        : apiOnline === false
-          ? "bg-[var(--color-danger)]"
-          : "bg-[var(--color-warn)]";
+  const statusText = demoMode
+    ? "Demo Sandbox"
+    : apiOnline === true
+      ? `Live · ${latencyMs ?? 1}ms`
+      : apiOnline === false
+        ? "Offline"
+        : "Syncing";
 
-    const statusLabel = demoMode
-      ? "Demo Sandbox"
-      : apiOnline === true
-        ? `API Live · ${latencyMs ?? 1}ms`
-        : apiOnline === false
-          ? "API Offline"
-          : "Connecting...";
+  const renderSidebarNav = (collapsed: boolean) => (
+    <div className="flex h-full flex-col justify-between">
+      <nav
+        aria-label="Main navigation"
+        className={collapsed ? "flex flex-col items-center gap-1.5 pt-1" : "space-y-1 pt-1"}
+      >
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const active = section === item.id;
 
-    return (
-      <div className="flex h-full flex-col justify-between bg-[var(--color-card)]">
-        <div className="flex flex-col">
-          {/* Brand Header + Collapse Toggle */}
-          <div
-            className={`flex h-16 items-center border-b border-[var(--color-border)] ${
-              collapsed ? "justify-center px-2" : "justify-between px-4"
-            }`}
-          >
-            {collapsed ? (
+          if (collapsed) {
+            return (
               <button
+                key={item.id}
                 type="button"
-                onClick={toggleSidebar}
-                title="Expand sidebar ([)"
-                aria-label="Expand sidebar"
-                className="group relative flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl transition-colors hover:bg-[var(--color-muted)]"
-              >
-                <FactoryMark />
-              </button>
-            ) : (
-              <>
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <FactoryMark />
-                  <div className="min-w-0 leading-tight">
-                    <div className="flex items-center gap-1.5">
-                      <span className="truncate font-sans text-sm font-semibold tracking-[-0.02em] text-[var(--color-foreground)]">
-                        Conductor
-                      </span>
-                      <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-card-elevated)] px-1.5 py-0.2 font-mono text-[9px] font-medium text-[var(--color-muted-foreground)]">
-                        v2
-                      </span>
-                    </div>
-                    <div className="truncate text-[11px] text-[var(--color-muted-foreground)]">
-                      Control Plane
-                    </div>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={toggleSidebar}
-                  title="Collapse sidebar ([)"
-                  aria-label="Collapse sidebar"
-                  className="hidden h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[var(--color-muted-foreground)] transition-colors hover:bg-[var(--color-muted)] hover:text-[var(--color-foreground)] lg:inline-flex"
-                >
-                  <PanelLeftClose aria-hidden={true} className="h-4 w-4" />
-                </button>
-              </>
-            )}
-          </div>
-
-          {/* Quick Command Trigger */}
-          <div className={collapsed ? "flex flex-col items-center gap-1.5 p-2.5" : "p-3"}>
-            {collapsed && (
-              <button
-                type="button"
-                onClick={toggleSidebar}
-                title="Expand sidebar ([)"
-                aria-label="Expand sidebar"
-                className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl text-[var(--color-muted-foreground)] transition-colors hover:bg-[var(--color-muted)] hover:text-[var(--color-foreground)]"
-              >
-                <PanelLeftOpen aria-hidden={true} className="h-4 w-4" />
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => {
-                setPaletteOpen(true);
-                setMobileNavOpen(false);
-              }}
-              title={collapsed ? "Quick search (⌘K)" : undefined}
-              aria-label="Open command palette"
-              className={
-                collapsed
-                  ? "flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-card-elevated)] text-[var(--color-muted-foreground)] transition-colors hover:border-[var(--color-border-strong)] hover:text-[var(--color-foreground)]"
-                  : "flex w-full cursor-pointer items-center justify-between rounded-xl border border-[var(--color-border)] bg-[var(--color-card-elevated)] px-3 py-2 text-xs text-[var(--color-muted-foreground)] transition-colors hover:border-[var(--color-border-strong)] hover:text-[var(--color-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"
-              }
-            >
-              <span className="flex items-center gap-2">
-                <Search aria-hidden={true} className="h-3.5 w-3.5 shrink-0" />
-                {!collapsed && <span>Quick search...</span>}
-              </span>
-              {!collapsed && <span className="kbd-chip">⌘K</span>}
-            </button>
-          </div>
-
-          {/* Navigation */}
-          <nav
-            aria-label="Main navigation"
-            className={collapsed ? "flex flex-col items-center gap-1.5 px-2.5 py-1" : "space-y-1 px-3 py-1"}
-          >
-            {!collapsed && (
-              <div className="px-2.5 pb-1 pt-1 text-[11px] font-medium text-[var(--color-muted-foreground)]">
-                Workspace
-              </div>
-            )}
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const active = section === item.id;
-
-              if (collapsed) {
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    title={item.badge ? `${item.label} (${item.badge})` : item.label}
-                    aria-label={item.label}
-                    aria-current={active ? "page" : undefined}
-                    onClick={() => {
-                      setSection(item.id);
-                      setMobileNavOpen(false);
-                    }}
-                    className={`relative flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] ${
-                      active
-                        ? "bg-[var(--color-ink)] text-[var(--color-on-ink)] shadow-xs"
-                        : "text-[var(--color-muted-foreground)] hover:bg-[var(--color-muted)] hover:text-[var(--color-foreground)]"
-                    }`}
-                  >
-                    <Icon aria-hidden={true} className="h-[18px] w-[18px]" />
-                    {item.badge !== undefined && (
-                      <span
-                        aria-hidden={true}
-                        className={`absolute right-1.5 top-1.5 h-2 w-2 rounded-full ring-2 ring-[var(--color-card)] ${
-                          item.badgeTone === "warn"
-                            ? "bg-[var(--color-warn)]"
-                            : "bg-[var(--color-ink)]"
-                        }`}
-                      />
-                    )}
-                  </button>
-                );
-              }
-
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-current={active ? "page" : undefined}
-                  onClick={() => {
-                    setSection(item.id);
-                    setMobileNavOpen(false);
-                  }}
-                  className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2.5 text-left text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] ${
-                    active
-                      ? "bg-[var(--color-ink)] font-medium text-[var(--color-on-ink)] shadow-xs"
-                      : "font-medium text-[var(--color-muted-foreground)] hover:bg-[var(--color-muted)] hover:text-[var(--color-foreground)]"
-                  }`}
-                >
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    <Icon aria-hidden={true} className="h-4 w-4 shrink-0" />
-                    <span className="truncate">{item.label}</span>
-                  </span>
-
-                  {item.badge !== undefined && (
-                    <span
-                      className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-medium tabular-nums ${
-                        active
-                          ? "bg-white/15 text-[var(--color-on-ink)]"
-                          : item.badgeTone === "warn"
-                            ? "border border-[var(--color-warn)]/30 bg-[var(--color-card-elevated)] text-[var(--color-foreground)]"
-                            : "bg-[var(--color-muted)] text-[var(--color-muted-foreground)]"
-                      }`}
-                    >
-                      {item.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-
-        {/* Soft Detached Sidebar Footer */}
-        <div className={collapsed ? "flex flex-col items-center gap-2 border-t border-[var(--color-border)] p-2.5" : "p-3"}>
-          {collapsed ? (
-            <>
-              <div
-                title={`${statusLabel}${lastSyncedAt ? ` · Synced ${lastSyncedAt}` : ""}`}
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-card-elevated)]"
-              >
-                <span className={`h-2 w-2 rounded-full ${statusDotClass}`} />
-              </div>
-
-              <button
-                type="button"
-                onClick={handleToggleDemo}
-                title={demoMode ? "Demo Sandbox: ON (click to exit)" : "Enable Demo Sandbox"}
-                aria-label="Toggle Demo Sandbox"
-                className={`flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border transition-colors ${
-                  demoMode
-                    ? "border-[var(--color-ink)] bg-[var(--color-ink)] text-[var(--color-on-ink)]"
-                    : "border-[var(--color-border)] bg-[var(--color-card-elevated)] text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]"
+                title={item.badge ? `${item.label} (${item.badge})` : item.label}
+                aria-label={item.label}
+                aria-current={active ? "page" : undefined}
+                onClick={() => {
+                  setSection(item.id);
+                  setMobileNavOpen(false);
+                }}
+                className={`relative flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] ${
+                  active
+                    ? "bg-[var(--color-card)] text-[var(--color-foreground)] shadow-[var(--shadow-card)]"
+                    : "text-[var(--color-muted-foreground)] hover:bg-[var(--color-chrome-pill)] hover:text-[var(--color-foreground)]"
                 }`}
               >
-                <FlaskConical aria-hidden={true} className="h-4 w-4" />
-              </button>
-
-              {authEnabled && authUser && (
-                <button
-                  type="button"
-                  onClick={() => void handleSignOut()}
-                  title={`Sign out (@${authUser.login})`}
-                  aria-label="Sign out"
-                  className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-[var(--color-border)] text-[var(--color-muted-foreground)] transition-colors hover:border-[var(--color-border-strong)] hover:text-[var(--color-foreground)]"
-                >
-                  <LogOut aria-hidden={true} className="h-4 w-4" />
-                </button>
-              )}
-            </>
-          ) : (
-            <div className="space-y-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-elevated)] p-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-2 text-xs font-medium text-[var(--color-foreground)]">
-                  <span className={`h-2 w-2 shrink-0 rounded-full ${statusDotClass}`} />
-                  <span className="truncate">{statusLabel}</span>
-                </span>
-              </div>
-
-              {lastSyncedAt && (
-                <p className="font-mono text-[10px] text-[var(--color-muted-foreground)]">
-                  Synced {lastSyncedAt}
-                </p>
-              )}
-
-              {/* Pill Switch for Demo Sandbox */}
-              <div className="flex items-center justify-between gap-2 border-t border-[var(--color-border)] pt-2.5">
-                <span className="inline-flex items-center gap-1.5 text-xs text-[var(--color-muted-foreground)]">
-                  <FlaskConical aria-hidden={true} className="h-3.5 w-3.5" />
-                  Demo Sandbox
-                </span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={demoMode}
-                  onClick={handleToggleDemo}
-                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
-                    demoMode
-                      ? "border-[var(--color-ink)] bg-[var(--color-ink)]"
-                      : "border-[var(--color-border-strong)] bg-[var(--color-muted)]"
-                  }`}
-                >
+                <Icon aria-hidden={true} className="h-[18px] w-[18px]" />
+                {item.badge !== undefined && (
                   <span
-                    className={`inline-block h-3.5 w-3.5 rounded-full transition-transform ${
-                      demoMode
-                        ? "translate-x-[18px] bg-[var(--color-on-ink)]"
-                        : "translate-x-[2px] bg-[var(--color-muted-foreground)]"
+                    aria-hidden={true}
+                    className={`absolute right-1.5 top-1.5 h-2 w-2 rounded-full ring-2 ring-[var(--color-chrome)] ${
+                      item.badgeTone === "warn"
+                        ? "bg-[var(--color-warn)]"
+                        : "bg-[var(--color-ink)]"
                     }`}
                   />
-                </button>
-              </div>
+                )}
+              </button>
+            );
+          }
 
-              {authEnabled && authUser && (
-                <div className="flex items-center justify-between gap-2 border-t border-[var(--color-border)] pt-2.5">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--color-ink)] font-mono text-[10px] font-semibold uppercase text-[var(--color-on-ink)]">
-                      {authUser.login.slice(0, 2)}
-                    </span>
-                    <span className="truncate text-xs font-medium text-[var(--color-foreground)]">
-                      @{authUser.login}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void handleSignOut()}
-                    title="Sign out"
-                    aria-label="Sign out"
-                    className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--color-muted-foreground)] transition-colors hover:bg-[var(--color-muted)] hover:text-[var(--color-foreground)]"
-                  >
-                    <LogOut aria-hidden={true} className="h-3.5 w-3.5" />
-                  </button>
-                </div>
+          return (
+            <button
+              key={item.id}
+              type="button"
+              aria-current={active ? "page" : undefined}
+              onClick={() => {
+                setSection(item.id);
+                setMobileNavOpen(false);
+              }}
+              className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-[13px] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] ${
+                active
+                  ? "bg-[var(--color-card)] font-semibold text-[var(--color-foreground)] shadow-[var(--shadow-card)]"
+                  : "font-medium text-[var(--color-muted-foreground)] hover:bg-[var(--color-chrome-pill)]/70 hover:text-[var(--color-foreground)]"
+              }`}
+            >
+              <span className="flex min-w-0 items-center gap-3">
+                <Icon aria-hidden={true} className="h-4 w-4 shrink-0" />
+                <span className="truncate">{item.label}</span>
+              </span>
+
+              {item.badge !== undefined && (
+                <span
+                  className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-medium tabular-nums ${
+                    item.badgeTone === "warn"
+                      ? "bg-[var(--color-warn)]/15 text-[var(--color-foreground)]"
+                      : "bg-[var(--color-chrome-pill)] text-[var(--color-muted-foreground)]"
+                  }`}
+                >
+                  {item.badge}
+                </span>
               )}
+            </button>
+          );
+        })}
+      </nav>
 
-              <div className="flex flex-wrap items-center gap-2 border-t border-[var(--color-border)] pt-2.5 text-[10px] text-[var(--color-muted-foreground)]">
-                <span className="inline-flex items-center gap-1">
-                  <span className="kbd-chip">C</span> Task
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="kbd-chip">[</span> Rail
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="kbd-chip">T</span> Theme
-                </span>
-              </div>
-            </div>
+      {/* Bottom-left Collapse Toggle (Deel signature placement) */}
+      <div className={collapsed ? "flex flex-col items-center gap-2 pt-3" : "flex items-center justify-between pt-3"}>
+        <button
+          type="button"
+          onClick={toggleSidebar}
+          title={collapsed ? "Expand sidebar ([)" : "Collapse sidebar ([)"}
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          className="hidden h-9 w-9 cursor-pointer items-center justify-center rounded-xl text-[var(--color-muted-foreground)] transition-colors hover:bg-[var(--color-chrome-pill)] hover:text-[var(--color-foreground)] lg:inline-flex"
+        >
+          {collapsed ? (
+            <PanelLeftOpen aria-hidden={true} className="h-4 w-4" />
+          ) : (
+            <PanelLeftClose aria-hidden={true} className="h-4 w-4" />
           )}
-        </div>
+        </button>
+
+        {!collapsed && (
+          <span className="font-mono text-[10px] text-[var(--color-muted-foreground)]">
+            {lastSyncedAt ? `Synced ${lastSyncedAt}` : "Conductor v2"}
+          </span>
+        )}
       </div>
-    );
-  };
+    </div>
+  );
 
   const meta = sectionMeta[section];
 
   return (
-    <div className="min-h-screen bg-[var(--color-background)] p-2.5 sm:p-3.5 lg:flex lg:items-start lg:gap-3.5">
-      {/* Detached Collapsible Floating Sidebar (Desktop) */}
-      <aside
-        className={`hidden shrink-0 transition-[width] duration-200 ease-out lg:block ${
-          sidebarCollapsed ? "w-[72px]" : "w-[252px]"
-        }`}
-      >
-        <div className="sticky top-3.5 h-[calc(100vh-1.75rem)] overflow-hidden rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] shadow-[var(--shadow-shell)]">
-          {renderSidebarContent(sidebarCollapsed)}
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[var(--color-chrome)]">
+      {/* Stationary Full-Width Top Chrome Bar (Deel L-Frame Top) */}
+      <header className="flex h-16 shrink-0 items-center justify-between gap-3 px-4 sm:px-5">
+        {/* Left Brand Lockup */}
+        <div className="flex shrink-0 items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen(true)}
+            aria-label="Open navigation menu"
+            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[var(--color-chrome-pill)] text-[var(--color-foreground)] transition-colors hover:bg-[var(--color-chrome-pill-hover)] lg:hidden"
+          >
+            <Menu aria-hidden={true} className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSection("overview")}
+            className="flex cursor-pointer items-center gap-2.5 rounded-xl px-1 py-1 text-left transition-opacity hover:opacity-85"
+          >
+            <FactoryMark />
+            <span className="font-sans text-[19px] font-bold tracking-[-0.035em] text-[var(--color-foreground)]">
+              conductor.
+            </span>
+          </button>
         </div>
-      </aside>
 
-      {/* Detached Floating Drawer Sidebar (Mobile) */}
-      {mobileNavOpen && (
-        <div
-          className="fixed inset-0 z-40 flex bg-[var(--color-backdrop)] p-3 backdrop-blur-[2px] lg:hidden"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setMobileNavOpen(false);
-          }}
-        >
-          <div className="relative h-full w-[264px] overflow-hidden rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] shadow-[var(--shadow-popover)]">
-            <button
-              type="button"
-              onClick={() => setMobileNavOpen(false)}
-              aria-label="Close navigation menu"
-              className="absolute right-3 top-4 z-10 cursor-pointer rounded-lg border border-[var(--color-border)] p-1.5 text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]"
-            >
-              <X aria-hidden={true} className="h-4 w-4" />
-            </button>
-            {renderSidebarContent(false)}
-          </div>
+        {/* Centered Pill Search Bar (Deel signature center pill) */}
+        <div className="relative mx-auto hidden w-full max-w-md md:block lg:max-w-lg">
+          <Search
+            aria-hidden={true}
+            className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-muted-foreground)]"
+          />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            aria-label="Search tasks, repositories, or workflows"
+            placeholder="Search tasks, repos, or workflows..."
+            className="h-10 w-full rounded-full bg-[var(--color-chrome-pill)] pl-11 pr-14 text-xs text-[var(--color-foreground)] placeholder:text-[var(--color-muted-foreground)] transition-colors focus:bg-[var(--color-card)] focus:outline-none focus:ring-2 focus:ring-[var(--color-ring)]/20"
+          />
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            title="Open Command Palette (⌘K)"
+            className="kbd-chip absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer"
+          >
+            ⌘K
+          </button>
         </div>
-      )}
 
-      {/* Detached Floating Main Workspace Container */}
-      <div className="flex min-h-[calc(100vh-1.75rem)] min-w-0 flex-1 flex-col overflow-clip rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] shadow-[var(--shadow-shell)]">
-        {/* Deel-Style Sticky Header */}
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-card)]/90 px-4 backdrop-blur-md sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setMobileNavOpen(true)}
-              aria-label="Open navigation menu"
-              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-[var(--color-border)] text-[var(--color-muted-foreground)] hover:bg-[var(--color-muted)] hover:text-[var(--color-foreground)] lg:hidden"
-            >
-              <Menu aria-hidden={true} className="h-4 w-4" />
-            </button>
+        {/* Right Circular Utility Pills + Operator/Status Pill */}
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            aria-label="Open command palette"
+            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[var(--color-chrome-pill)] text-[var(--color-foreground)] transition-colors hover:bg-[var(--color-chrome-pill-hover)] md:hidden"
+          >
+            <Search aria-hidden={true} className="h-4 w-4" />
+          </button>
 
-            <div className="hidden items-center gap-2 text-sm md:flex">
-              <span className="font-medium text-[var(--color-muted-foreground)]">Conductor</span>
-              <span className="text-[var(--color-border-strong)]">/</span>
-              <span className="font-semibold text-[var(--color-foreground)]">{meta.label}</span>
-            </div>
+          <button
+            type="button"
+            onClick={handleToggleDemo}
+            title={demoMode ? "Demo Sandbox: ON (click to switch to live API)" : "Enable Demo Sandbox"}
+            aria-label="Toggle Demo Sandbox"
+            aria-pressed={demoMode}
+            className={`inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full transition-colors ${
+              demoMode
+                ? "bg-[var(--color-ink)] text-[var(--color-on-ink)]"
+                : "bg-[var(--color-chrome-pill)] text-[var(--color-foreground)] hover:bg-[var(--color-chrome-pill-hover)]"
+            }`}
+          >
+            <FlaskConical aria-hidden={true} className="h-4 w-4" />
+          </button>
 
-            <div className="relative w-44 sm:w-64">
-              <Search
-                aria-hidden={true}
-                className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--color-muted-foreground)]"
-              />
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                aria-label="Filter current view"
-                placeholder="Filter view..."
-                className="w-full rounded-full border border-[var(--color-border)] bg-[var(--color-card-elevated)] py-1.5 pl-9 pr-3 text-xs text-[var(--color-foreground)] placeholder:text-[var(--color-muted-foreground)] transition-colors focus-visible:border-[var(--color-ink)] focus-visible:outline-none"
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {demoMode && (
-              <span className="hidden items-center gap-1.5 rounded-full border border-[var(--color-border-strong)] bg-[var(--color-muted)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-foreground)] sm:inline-flex">
-                <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-warn)]" />
-                Demo
-              </span>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            title={theme === "dark" ? "Light mode (T)" : "Dark mode (T)"}
+            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[var(--color-chrome-pill)] text-[var(--color-foreground)] transition-colors hover:bg-[var(--color-chrome-pill-hover)]"
+          >
+            {themeMounted && theme === "dark" ? (
+              <Sun aria-hidden={true} className="h-4 w-4" />
+            ) : (
+              <Moon aria-hidden={true} className="h-4 w-4" />
             )}
+          </button>
 
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-              title={theme === "dark" ? "Light mode (T)" : "Dark mode (T)"}
-              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-card)] px-3 text-xs font-medium text-[var(--color-muted-foreground)] transition-colors hover:border-[var(--color-border-strong)] hover:bg-[var(--color-card-elevated)] hover:text-[var(--color-foreground)]"
-            >
-              {themeMounted && theme === "dark" ? (
-                <Sun aria-hidden={true} className="h-3.5 w-3.5" />
-              ) : (
-                <Moon aria-hidden={true} className="h-3.5 w-3.5" />
-              )}
-              <span className="hidden xl:inline">
-                {themeMounted ? (theme === "dark" ? "Light" : "Dark") : "Theme"}
-              </span>
-            </button>
+          <button
+            type="button"
+            onClick={() => setAutoRefresh((v) => !v)}
+            aria-pressed={autoRefresh}
+            title={autoRefresh ? "5s Auto-Sync: ON (click to pause)" : "5s Auto-Sync: Paused"}
+            className="hidden h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[var(--color-chrome-pill)] text-[var(--color-foreground)] transition-colors hover:bg-[var(--color-chrome-pill-hover)] sm:inline-flex"
+          >
+            {autoRefresh ? (
+              <Pause aria-hidden={true} className="h-3.5 w-3.5" />
+            ) : (
+              <Play aria-hidden={true} className="h-3.5 w-3.5" />
+            )}
+          </button>
 
-            <button
-              type="button"
-              onClick={() => setAutoRefresh((v) => !v)}
-              aria-pressed={autoRefresh}
-              title="Toggle 5-second auto sync"
-              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-card)] px-3 text-xs font-medium text-[var(--color-muted-foreground)] transition-colors hover:border-[var(--color-border-strong)] hover:bg-[var(--color-card-elevated)] hover:text-[var(--color-foreground)]"
-            >
-              {autoRefresh ? (
-                <Pause aria-hidden={true} className="h-3 w-3 text-[var(--color-foreground)]" />
-              ) : (
-                <Play aria-hidden={true} className="h-3 w-3" />
-              )}
-              <span className="hidden md:inline">5s Poll</span>
-            </button>
+          <button
+            type="button"
+            onClick={() => void refresh(false)}
+            aria-label="Sync control plane"
+            title="Sync now (R)"
+            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[var(--color-chrome-pill)] text-[var(--color-foreground)] transition-colors hover:bg-[var(--color-chrome-pill-hover)]"
+          >
+            <RefreshCw
+              aria-hidden={true}
+              className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
+            />
+          </button>
 
-            <button
-              type="button"
-              onClick={() => void refresh(false)}
-              aria-label="Sync control plane"
-              title="Sync now (R)"
-              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-card)] px-3 text-xs font-medium text-[var(--color-foreground)] transition-colors hover:border-[var(--color-border-strong)] hover:bg-[var(--color-card-elevated)]"
-            >
-              <RefreshCw
-                aria-hidden={true}
-                className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
-              />
-              <span className="hidden md:inline">Sync</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setOnboardOpen(true)}
-              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--color-border-strong)] bg-[var(--color-card)] px-3.5 text-xs font-medium text-[var(--color-foreground)] transition-colors hover:bg-[var(--color-card-elevated)]"
-            >
-              <FolderPlus aria-hidden={true} className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Onboard</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setCreateTaskOpen(true)}
-              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--color-ink)] px-4 text-xs font-medium text-[var(--color-on-ink)] transition-colors hover:bg-[var(--color-ink-hover)]"
-            >
-              <Plus aria-hidden={true} className="h-3.5 w-3.5" />
-              New Task
-            </button>
+          {/* Operator / Engine Status Pill */}
+          <div className="hidden items-center gap-2 rounded-full bg-[var(--color-chrome-pill)] py-1 pl-1.5 pr-3 sm:flex">
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--color-card)] font-mono text-[10px] font-semibold uppercase text-[var(--color-foreground)] shadow-2xs">
+              {authUser ? authUser.login.slice(0, 2) : "CP"}
+            </span>
+            <div className="leading-tight">
+              <div className="text-xs font-semibold text-[var(--color-foreground)]">
+                {authUser ? `@${authUser.login}` : "Control Plane"}
+              </div>
+              <div className="flex items-center gap-1.5 text-[10px] text-[var(--color-muted-foreground)]">
+                <span className={`h-1.5 w-1.5 rounded-full ${statusDotClass}`} />
+                <span>{statusText}</span>
+              </div>
+            </div>
+            {authEnabled && authUser && (
+              <button
+                type="button"
+                onClick={() => void handleSignOut()}
+                title="Sign out"
+                aria-label="Sign out"
+                className="ml-1 inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-[var(--color-muted-foreground)] transition-colors hover:bg-[var(--color-card)] hover:text-[var(--color-foreground)]"
+              >
+                <LogOut aria-hidden={true} className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
-        </header>
+        </div>
+      </header>
 
-        {/* Airy Workspace Content */}
-        <main className="flex-1 bg-[var(--color-card-elevated)]/45 p-5 sm:p-7">
-          <div className="mx-auto w-full max-w-[1380px] space-y-6">
-            {/* Clean Editorial Section Header */}
-            <div className="flex flex-wrap items-end justify-between gap-4">
+      {/* Lower Body: Stationary Sidebar + Independently Scrolling Rounded Sheet */}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {/* Stationary Collapsible Sidebar (Desktop — NEVER scrolls with main content) */}
+        <aside
+          className={`hidden shrink-0 flex-col px-3 pb-4 transition-[width] duration-200 ease-out lg:flex ${
+            sidebarCollapsed ? "w-[68px]" : "w-[228px]"
+          }`}
+        >
+          {renderSidebarNav(sidebarCollapsed)}
+        </aside>
+
+        {/* Mobile Drawer Sidebar */}
+        {mobileNavOpen && (
+          <div
+            className="fixed inset-0 z-40 flex bg-[var(--color-backdrop)] p-3 backdrop-blur-[2px] lg:hidden"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setMobileNavOpen(false);
+            }}
+          >
+            <div className="relative flex h-full w-[256px] flex-col rounded-2xl bg-[var(--color-chrome)] p-4 shadow-[var(--shadow-popover)]">
+              <div className="mb-4 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <FactoryMark />
+                  <span className="font-sans text-base font-bold tracking-[-0.03em] text-[var(--color-foreground)]">
+                    conductor.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMobileNavOpen(false)}
+                  aria-label="Close navigation menu"
+                  className="cursor-pointer rounded-full bg-[var(--color-chrome-pill)] p-1.5 text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]"
+                >
+                  <X aria-hidden={true} className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="min-h-0 flex-1">{renderSidebarNav(false)}</div>
+            </div>
+          </div>
+        )}
+
+        {/* Independently Scrolling Detached Main Sheet (Deel Signature rounded-tl-[24px]) */}
+        <main className="min-w-0 flex-1 overflow-y-auto bg-[var(--color-sheet)] lg:rounded-tl-[24px] lg:border-l lg:border-t lg:border-[var(--color-border)]">
+          <div className="mx-auto w-full max-w-[1320px] space-y-6 p-5 sm:p-8">
+            {/* Clean Sheet Header + Right Action Pills (Deel Quick Actions style) */}
+            <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
-                <h1 className="font-sans text-2xl font-semibold tracking-[-0.03em] text-[var(--color-foreground)] sm:text-[26px]">
+                <h1 className="font-sans text-2xl font-semibold tracking-[-0.035em] text-[var(--color-foreground)] sm:text-[30px]">
                   {meta.title}
                 </h1>
                 <p className="mt-1 text-sm text-[var(--color-muted-foreground)]">
                   {meta.subtitle}
                 </p>
               </div>
-              <div className="hidden items-center gap-2 rounded-full border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-1 font-mono text-[11px] text-[var(--color-muted-foreground)] sm:inline-flex">
-                <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-ok)]" />
-                Docker --network=none · PostgreSQL
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setOnboardOpen(true)}
+                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-card)] px-4 text-xs font-medium text-[var(--color-foreground)] shadow-2xs transition-colors hover:bg-[var(--color-card-elevated)]"
+                >
+                  <FolderPlus aria-hidden={true} className="h-3.5 w-3.5" />
+                  Onboard Repo
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setCreateTaskOpen(true)}
+                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--color-ink)] px-4 text-xs font-medium text-[var(--color-on-ink)] shadow-2xs transition-colors hover:bg-[var(--color-ink-hover)]"
+                >
+                  <Plus aria-hidden={true} className="h-3.5 w-3.5" />
+                  New Task
+                </button>
               </div>
             </div>
 
@@ -951,24 +816,23 @@ function ControlPlaneShell() {
 
             {/* Offline Notice */}
             {apiOnline === false && !demoMode && (
-              <div className="arch-terminal flex flex-wrap items-center justify-between gap-4 px-5 py-4 text-xs">
-                <div>
-                  <span className="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-[var(--color-terminal-subtle)]">
-                    Connection Offline
-                  </span>
-                  <p className="mt-1 text-sm text-[var(--color-terminal-fg)]/85">
-                    <strong className="text-[var(--color-terminal-fg)]">Conductor API is unreachable.</strong>{" "}
+              <div className="arch-panel flex flex-wrap items-center justify-between gap-4 px-5 py-4">
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold text-[var(--color-foreground)]">
+                    Conductor API is offline
+                  </div>
+                  <p className="mt-0.5 text-xs text-[var(--color-muted-foreground)]">
                     Start{" "}
-                    <code className="rounded-md border border-white/15 bg-white/5 px-1.5 py-0.5 font-mono text-xs text-[var(--color-terminal-fg)]">
+                    <code className="rounded-md bg-[var(--color-muted)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--color-foreground)]">
                       make up &amp;&amp; make run-api
                     </code>{" "}
-                    or explore the workspace right now in Demo Sandbox mode.
+                    or explore the full control plane immediately in Demo Sandbox mode.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setDemoMode(true)}
-                  className="cursor-pointer rounded-full bg-white px-4 py-2 text-xs font-medium text-[#111113] transition-colors hover:bg-neutral-200"
+                  className="cursor-pointer rounded-full bg-[var(--color-ink)] px-4 py-2 text-xs font-medium text-[var(--color-on-ink)] transition-colors hover:bg-[var(--color-ink-hover)]"
                 >
                   Launch Demo Mode
                 </button>
@@ -983,8 +847,7 @@ function ControlPlaneShell() {
                   <span>
                     <strong className="text-[var(--color-danger-text)]">Daily budget cap reached:</strong>{" "}
                     Spend (${budget.daily_spend_usd.toFixed(2)}) hit the $
-                    {budget.daily_budget_cap_usd.toFixed(2)} UTC cap. Autonomous webhook &amp; scheduled
-                    intake is paused.
+                    {budget.daily_budget_cap_usd.toFixed(2)} UTC cap. Autonomous trigger intake is paused.
                   </span>
                 </div>
                 <button
@@ -1000,22 +863,12 @@ function ControlPlaneShell() {
             {/* 01 // OVERVIEW */}
             {section === "overview" && (
               <>
-                <TelemetryCharts
-                  metrics={metrics}
-                  tasks={tasks}
-                  loading={loading}
-                  onFilterStatus={(status) => {
-                    setTaskStatusFilter(status);
-                    setSection("tasks");
-                  }}
-                />
-
                 {pendingApprovals.length > 0 && (
-                  <section className="arch-panel">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] bg-[var(--color-card-elevated)] px-5 py-3.5">
-                      <span className="flex items-center gap-2 text-xs font-semibold text-[var(--color-foreground)]">
+                  <section className="arch-panel p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="flex items-center gap-2 text-sm font-semibold text-[var(--color-foreground)]">
                         <span className="h-2 w-2 rounded-full bg-[var(--color-warn)]" />
-                        Action Required — {pendingApprovals.length} plan(s) awaiting your sign-off
+                        {pendingApprovals.length} implementation plan(s) awaiting sign-off
                       </span>
                       <button
                         type="button"
@@ -1025,18 +878,18 @@ function ControlPlaneShell() {
                         }}
                         className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]"
                       >
-                        Open gate queue
-                        <ArrowUpRight aria-hidden={true} className="h-3.5 w-3.5" />
+                        View queue
+                        <ChevronRight aria-hidden={true} className="h-3.5 w-3.5" />
                       </button>
                     </div>
 
-                    <div className="grid grid-cols-1 gap-3 p-4 md:grid-cols-2">
+                    <div className="mt-3.5 grid grid-cols-1 gap-3 md:grid-cols-2">
                       {pendingApprovals.map((t) => (
                         <button
                           key={t.id}
                           type="button"
                           onClick={() => setSelectedTaskId(t.id)}
-                          className="group flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-4 py-3.5 text-left transition-colors hover:border-[var(--color-border-strong)] hover:bg-[var(--color-card-elevated)]"
+                          className="group flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-elevated)] px-4 py-3.5 text-left transition-colors hover:border-[var(--color-border-strong)] hover:bg-[var(--color-card)]"
                         >
                           <div className="min-w-0">
                             <p className="truncate text-sm font-medium text-[var(--color-foreground)]">
@@ -1047,7 +900,7 @@ function ControlPlaneShell() {
                             </p>
                           </div>
                           <span className="shrink-0 rounded-full bg-[var(--color-ink)] px-3.5 py-1.5 text-xs font-medium text-[var(--color-on-ink)] transition-colors group-hover:bg-[var(--color-ink-hover)]">
-                            Review Plan
+                            Review
                           </span>
                         </button>
                       ))}
@@ -1055,84 +908,90 @@ function ControlPlaneShell() {
                   </section>
                 )}
 
+                <TelemetryCharts
+                  metrics={metrics}
+                  tasks={tasks}
+                  loading={loading}
+                  onFilterStatus={(status) => {
+                    setTaskStatusFilter(status);
+                    setSection("tasks");
+                  }}
+                />
+
                 <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-                  <section className="arch-panel xl:col-span-8">
-                    <div className="flex items-center justify-between border-b border-[var(--color-border)] px-5 py-4">
-                      <div>
-                        <h2 className="text-sm font-semibold text-[var(--color-foreground)]">
-                          Recent Engineering Tasks
-                        </h2>
-                        <p className="mt-0.5 text-xs text-[var(--color-muted-foreground)]">
-                          Active runs, plan gates, and delivered Draft PRs
-                        </p>
-                      </div>
+                  {/* Soft Deel Tray: Recent Tasks */}
+                  <section className="arch-tray xl:col-span-8">
+                    <div className="mb-3 flex items-center justify-between px-1">
                       <button
                         type="button"
                         onClick={() => setSection("tasks")}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--color-border)] px-3 py-1 text-xs font-medium text-[var(--color-muted-foreground)] transition-colors hover:border-[var(--color-border-strong)] hover:text-[var(--color-foreground)]"
+                        className="inline-flex cursor-pointer items-center gap-1.5 text-sm font-semibold text-[var(--color-foreground)] hover:opacity-75"
                       >
-                        View all ({tasks.length})
-                        <ArrowUpRight aria-hidden={true} className="h-3.5 w-3.5" />
+                        Recent tasks
+                        <span className="rounded-full bg-[var(--color-card)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--color-muted-foreground)]">
+                          {tasks.length}
+                        </span>
+                        <ChevronRight aria-hidden={true} className="h-4 w-4 text-[var(--color-muted-foreground)]" />
                       </button>
                     </div>
-                    <TaskTable
-                      tasks={filteredTasks.slice(0, 8)}
-                      focusedIdx={focusedTaskIdx}
-                      repoNameById={repoNameById}
-                      onSelect={setSelectedTaskId}
-                      onCreateClick={() => setCreateTaskOpen(true)}
-                    />
+                    <div className="arch-panel">
+                      <TaskTable
+                        tasks={filteredTasks.slice(0, 8)}
+                        focusedIdx={focusedTaskIdx}
+                        repoNameById={repoNameById}
+                        onSelect={setSelectedTaskId}
+                        onCreateClick={() => setCreateTaskOpen(true)}
+                      />
+                    </div>
                   </section>
 
-                  <section className="arch-panel xl:col-span-4">
-                    <div className="flex items-center justify-between border-b border-[var(--color-border)] px-5 py-4">
-                      <div>
-                        <h2 className="text-sm font-semibold text-[var(--color-foreground)]">
-                          Repositories
-                        </h2>
-                        <p className="mt-0.5 text-xs text-[var(--color-muted-foreground)]">
-                          Connected codebases &amp; baselines
-                        </p>
-                      </div>
+                  {/* Soft Deel Tray: Repositories */}
+                  <section className="arch-tray xl:col-span-4">
+                    <div className="mb-3 flex items-center justify-between px-1">
                       <button
                         type="button"
                         onClick={() => setSection("repos")}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--color-border)] px-3 py-1 text-xs font-medium text-[var(--color-muted-foreground)] transition-colors hover:border-[var(--color-border-strong)] hover:text-[var(--color-foreground)]"
+                        className="inline-flex cursor-pointer items-center gap-1.5 text-sm font-semibold text-[var(--color-foreground)] hover:opacity-75"
                       >
-                        All ({repos.length})
-                        <ArrowUpRight aria-hidden={true} className="h-3.5 w-3.5" />
+                        Repositories
+                        <span className="rounded-full bg-[var(--color-card)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--color-muted-foreground)]">
+                          {repos.length}
+                        </span>
+                        <ChevronRight aria-hidden={true} className="h-4 w-4 text-[var(--color-muted-foreground)]" />
                       </button>
                     </div>
 
-                    {filteredRepos.length === 0 ? (
-                      <div className="arch-hatch p-8 text-center text-xs text-[var(--color-muted-foreground)]">
-                        No repositories onboarded yet.
-                      </div>
-                    ) : (
-                      <ul className="divide-y divide-[var(--color-border)]">
-                        {filteredRepos.slice(0, 6).map((r) => (
-                          <li key={r.id}>
-                            <button
-                              type="button"
-                              onClick={() => setSelectedRepo(r)}
-                              className="flex w-full cursor-pointer items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors hover:bg-[var(--color-card-elevated)]"
-                            >
-                              <div className="min-w-0">
-                                <p className="truncate font-mono text-xs font-semibold text-[var(--color-foreground)]">
-                                  {r.full_name}
-                                </p>
-                                <p className="mt-0.5 text-xs text-[var(--color-muted-foreground)]">
-                                  {r.profile?.languages[0]?.name || "unknown"} ·{" "}
-                                  {r.max_concurrent_tasks || 1} slot
-                                  {(r.max_concurrent_tasks || 1) === 1 ? "" : "s"}
-                                </p>
-                              </div>
-                              <StatusBadge status={r.baseline_status} />
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
+                    <div className="arch-panel">
+                      {filteredRepos.length === 0 ? (
+                        <div className="arch-hatch p-8 text-center text-xs text-[var(--color-muted-foreground)]">
+                          No repositories onboarded yet.
+                        </div>
+                      ) : (
+                        <ul className="divide-y divide-[var(--color-border)]">
+                          {filteredRepos.slice(0, 6).map((r) => (
+                            <li key={r.id}>
+                              <button
+                                type="button"
+                                onClick={() => setSelectedRepo(r)}
+                                className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[var(--color-card-elevated)]"
+                              >
+                                <div className="min-w-0">
+                                  <p className="truncate font-mono text-xs font-semibold text-[var(--color-foreground)]">
+                                    {r.full_name}
+                                  </p>
+                                  <p className="mt-0.5 text-xs text-[var(--color-muted-foreground)]">
+                                    {r.profile?.languages[0]?.name || "unknown"} ·{" "}
+                                    {r.max_concurrent_tasks || 1} slot
+                                    {(r.max_concurrent_tasks || 1) === 1 ? "" : "s"}
+                                  </p>
+                                </div>
+                                <StatusBadge status={r.baseline_status} />
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
                   </section>
                 </div>
               </>
@@ -1641,7 +1500,7 @@ function TaskKanbanBoard({
         return (
           <div
             key={col.title}
-            className="flex min-h-[340px] flex-col rounded-2xl border border-[var(--color-border)] bg-[var(--color-card-elevated)] p-2.5"
+            className="flex min-h-[340px] flex-col rounded-2xl border border-[var(--color-border)] bg-[var(--color-tray)] p-2.5"
           >
             <div className="flex items-center justify-between px-2 py-2">
               <span className="flex items-center gap-2 text-xs font-semibold text-[var(--color-foreground)]">
