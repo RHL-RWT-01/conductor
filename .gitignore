@@ -1,0 +1,33 @@
+# Build artifacts
+/bin/
+*.exe
+*.test
+*.out
+
+# Local runtime data (mirrors, task workspaces, artifacts)
+/data/
+
+# Environment overrides & secrets
+.env
+.env.local
+.env.prod
+.env.*.local
+
+# Terraform state, caches & secret variable files
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraform.lock.hcl
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/

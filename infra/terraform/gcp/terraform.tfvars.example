@@ -1,0 +1,32 @@
+# Copy this file to terraform.tfvars (gitignored) and fill in your values.
+
+project_id        = "your-gcp-project-id"
+region            = "us-central1"
+zone              = "us-central1-a"
+name_prefix       = "conductor"
+machine_type      = "e2-standard-4" # 4 vCPU, 16 GB RAM recommended for Docker sandboxes
+boot_disk_size_gb = 100
+
+# Point this domain's A record to the output static_ip (or set cloud_dns_managed_zone below)
+domain                 = "conductor.yourdomain.com"
+cloud_dns_managed_zone = "" # Optional: Cloud DNS managed zone name for automatic DNS record creation
+
+# Source repository deployed onto the VM
+repo_url    = "https://github.com/RHL-RWT-01/conductor.git"
+repo_branch = "main"
+
+# Leave empty to allow SSH exclusively via keyless Google IAP (gcloud compute ssh --tunnel-through-iap)
+allowed_ssh_cidrs = []
+
+# Required runtime credentials (consider passing via TF_VAR_* env vars in CI)
+github_token      = "github_pat_replace_me"
+anthropic_api_key = "sk-ant-replace_me"
+
+# Leave empty to let Terraform generate strong random secrets automatically
+postgres_password = ""
+api_auth_token    = ""
+
+# Autonomy & safety guardrails
+worker_concurrency = 2
+daily_budget_usd   = 20
+notify_webhook_url = "" # Optional Slack / Discord webhook URL

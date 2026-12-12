@@ -1,0 +1,21 @@
+{$FACTORY_DOMAIN:localhost} {
+	encode gzip zstd
+
+	# External webhooks (HMAC-SHA256 verified inside factory-api)
+	handle /api/v1/webhooks/* {
+		reverse_proxy factory-api:8080
+	}
+
+	# Control-plane API & healthcheck
+	handle /api/* {
+		reverse_proxy factory-api:8080
+	}
+	handle /healthz {
+		reverse_proxy factory-api:8080
+	}
+
+	# Standalone Next.js operational dashboard
+	handle {
+		reverse_proxy dashboard:3000
+	}
+}

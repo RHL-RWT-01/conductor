@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+exec > >(tee -a /var/log/conductor-bootstrap.log) 2>&1
+echo "[$(date -Is)] Starting Conductor cloud bootstrap..."
+
+export DEBIAN_FRONTEND=noninteractive
+
+# 1. Install Docker Engine, Compose plugin, Git, Make, and prerequisites
+apt-get update -y
+apt-get install -y ca-certificates curl gnupg git make jq
+
+install -m 0755 -d /etc/apt/keyrings
+if [ ! -f /etc/apt/keyrings/docker.asc ]; then
+  curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+  chmod a+r /etc/apt/keyrings/docker.asc
+fi
+
+echo \
+  "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu \
+  $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
+  > /etc/apt/sources.list.d/docker.list
+
+apt-get update -y
+apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+systemctl enable --now docker
+usermod -aG docker ubuntu || true
+
+# 2. Prepare host workspace & data directory (path must match container FACTORY_DATA_DIR)
+mkdir -p /var/lib/factory /opt/conductor
+chmod 0755 /var/lib/factory
+
+# 3. Clone or update repository without storing tokens in .git/config
+export CONDUCTOR_GIT_TOKEN='${github_token}'
+GIT_AUTH_HELPER='!f() { echo username=x-access-token; echo password="$CONDUCTOR_GIT_TOKEN"; }; f'
+
+if [ ! -d /opt/conductor/.git ]; then
+  git -c credential.helper="$GIT_AUTH_HELPER" clone --branch '${repo_branch}' '${repo_url}' /opt/conductor
+else
+  git -C /opt/conductor -c credential.helper="$GIT_AUTH_HELPER" fetch origin '${repo_branch}'
+  git -C /opt/conductor checkout '${repo_branch}'
+  git -C /opt/conductor reset --hard "origin/${repo_branch}"
+fi
+unset CONDUCTOR_GIT_TOKEN
+
+# 4. Write hardened .env.prod
+umask 077
+cat <<'ENVEOF' > /opt/conductor/.env.prod
+FACTORY_DOMAIN=${domain}
+POSTGRES_USER=factory
+POSTGRES_PASSWORD=${postgres_password}
+POSTGRES_DB=factory
+FACTORY_API_AUTH_TOKEN=${api_auth_token}
+GITHUB_TOKEN=${github_token}
+ANTHROPIC_API_KEY=${anthropic_api_key}
+ANTHROPIC_MODEL=${anthropic_model}
+ANTHROPIC_REVIEW_MODEL=${anthropic_review_model}
+FACTORY_DATA_DIR=/var/lib/factory
+FACTORY_WORKER_CONCURRENCY=${worker_concurrency}
+FACTORY_DAILY_BUDGET_USD=${daily_budget_usd}
+FACTORY_NOTIFY_WEBHOOK_URL=${notify_webhook_url}
+ENVEOF
+chmod 600 /opt/conductor/.env.prod
+umask 022
+
+# 5. Build isolated sandbox images (Go, Node, Python, Claude Code agent)
+cd /opt/conductor
+make sandbox-images
+
+# 6. Install systemd service for clean boot orchestration & launch stack
+cat <<'UNITEOF' > /etc/systemd/system/conductor.service
+[Unit]
+Description=Conductor Autonomous Engineering Stack
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/conductor
+ExecStart=/usr/bin/docker compose --env-file /opt/conductor/.env.prod -f /opt/conductor/docker-compose.prod.yml up -d
+ExecStop=/usr/bin/docker compose --env-file /opt/conductor/.env.prod -f /opt/conductor/docker-compose.prod.yml down
+TimeoutStartSec=0
+
+[Install]
+WantedBy=multi-user.target
+UNITEOF
+
+systemctl daemon-reload
+systemctl enable conductor.service
+
+docker compose --env-file /opt/conductor/.env.prod -f /opt/conductor/docker-compose.prod.yml up -d --build
+
+echo "[$(date -Is)] Conductor bootstrap complete."

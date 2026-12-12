@@ -1,0 +1,98 @@
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: factory-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      FACTORY_DOMAIN: ${FACTORY_DOMAIN:-localhost}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - factory-api
+      - dashboard
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: factory-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-factory}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.prod}
+      POSTGRES_DB: ${POSTGRES_DB:-factory}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-factory} -d ${POSTGRES_DB:-factory}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  factory-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: factory-api
+    restart: unless-stopped
+    environment:
+      FACTORY_ADDR: ":8080"
+      DATABASE_URL: postgres://${POSTGRES_USER:-factory}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-factory}?sslmode=disable
+      FACTORY_CORS_ORIGINS: https://${FACTORY_DOMAIN:-localhost},http://localhost:3000
+      FACTORY_API_AUTH_TOKEN: ${FACTORY_API_AUTH_TOKEN:?set FACTORY_API_AUTH_TOKEN in .env.prod}
+      FACTORY_DAILY_BUDGET_USD: ${FACTORY_DAILY_BUDGET_USD:-20}
+      FACTORY_NOTIFY_WEBHOOK_URL: ${FACTORY_NOTIFY_WEBHOOK_URL:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  factory-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    container_name: factory-worker
+    restart: unless-stopped
+    # Note: host data path MUST match container path so sibling sandbox Docker mounts resolve cleanly.
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${FACTORY_DATA_DIR:-/var/lib/factory}:${FACTORY_DATA_DIR:-/var/lib/factory}
+    ports:
+      - "127.0.0.1:18081:18081"
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-factory}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-factory}?sslmode=disable
+      FACTORY_DATA_DIR: ${FACTORY_DATA_DIR:-/var/lib/factory}
+      FACTORY_WORKER_CONCURRENCY: ${FACTORY_WORKER_CONCURRENCY:-2}
+      FACTORY_DAILY_BUDGET_USD: ${FACTORY_DAILY_BUDGET_USD:-20}
+      FACTORY_NOTIFY_WEBHOOK_URL: ${FACTORY_NOTIFY_WEBHOOK_URL:-}
+      FACTORY_AGENT: claude-docker
+      FACTORY_AGENT_IMAGE: factory-sandbox-agent:latest
+      FACTORY_PROXY_ADDR: "0.0.0.0:18081"
+      GITHUB_TOKEN: ${GITHUB_TOKEN:?set GITHUB_TOKEN in .env.prod}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?set ANTHROPIC_API_KEY in .env.prod}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-4-20250514}
+      ANTHROPIC_REVIEW_MODEL: ${ANTHROPIC_REVIEW_MODEL:-claude-sonnet-4-20250514}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  dashboard:
+    build:
+      context: ./apps/dashboard
+      dockerfile: Dockerfile
+      args:
+        FACTORY_API_INTERNAL_URL: http://factory-api:8080
+    container_name: factory-dashboard
+    restart: unless-stopped
+    environment:
+      FACTORY_API_INTERNAL_URL: http://factory-api:8080
+      FACTORY_API_AUTH_TOKEN: ${FACTORY_API_AUTH_TOKEN}
+    depends_on:
+      - factory-api
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:
