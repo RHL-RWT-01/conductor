@@ -399,7 +399,7 @@ function ControlPlaneShell() {
     badge?: number;
     badgeTone?: "warn" | "neutral";
   }[] = [
-    { id: "overview", label: "Home", icon: LayoutGrid },
+    { id: "overview", label: "Overview", icon: LayoutGrid },
     {
       id: "tasks",
       label: "Tasks & Gates",
@@ -414,12 +414,12 @@ function ControlPlaneShell() {
       icon: Zap,
       badge: enabledTriggersCount > 0 ? enabledTriggersCount : undefined,
     },
-    { id: "workflows", label: "Workflows", icon: Activity },
+    { id: "workflows", label: "Workflow Engine", icon: Activity },
   ];
 
   const sectionMeta: Record<NavSection, { title: string; subtitle: string }> = {
     overview: {
-      title: authUser ? `Hey, ${authUser.name || authUser.login}` : "Operations & Telemetry",
+      title: "Operations & Telemetry",
       subtitle: "Live reliability metrics, human approval gates, and autonomous engineering pipelines.",
     },
     tasks: {
@@ -508,12 +508,18 @@ function ControlPlaneShell() {
                 setSection(item.id);
                 setMobileNavOpen(false);
               }}
-              className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-[13px] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] ${
+              className={`relative flex w-full cursor-pointer items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-[13px] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] ${
                 active
                   ? "bg-[var(--color-card)] font-semibold text-[var(--color-foreground)] shadow-[var(--shadow-card)]"
-                  : "font-medium text-[var(--color-muted-foreground)] hover:bg-[var(--color-chrome-pill)]/70 hover:text-[var(--color-foreground)]"
+                  : "font-medium text-[var(--color-muted-foreground)] hover:bg-[var(--color-chrome-pill)]/75 hover:text-[var(--color-foreground)]"
               }`}
             >
+              {active && (
+                <span
+                  aria-hidden={true}
+                  className="absolute left-1.5 top-2.5 bottom-2.5 w-[2.5px] rounded-full bg-[var(--color-ink)]"
+                />
+              )}
               <span className="flex min-w-0 items-center gap-3">
                 <Icon aria-hidden={true} className="h-4 w-4 shrink-0" />
                 <span className="truncate">{item.label}</span>
@@ -564,15 +570,15 @@ function ControlPlaneShell() {
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-[var(--color-chrome)]">
-      {/* Stationary Full-Width Top Chrome Bar (Deel L-Frame Top) */}
-      <header className="flex h-16 shrink-0 items-center justify-between gap-3 px-4 sm:px-5">
+      {/* Stationary Full-Width Top Chrome Bar */}
+      <header className="flex h-15 shrink-0 items-center justify-between gap-3 px-4 sm:px-5">
         {/* Left Brand Lockup */}
         <div className="flex shrink-0 items-center gap-2.5">
           <button
             type="button"
             onClick={() => setMobileNavOpen(true)}
             aria-label="Open navigation menu"
-            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[var(--color-chrome-pill)] text-[var(--color-foreground)] transition-colors hover:bg-[var(--color-chrome-pill-hover)] lg:hidden"
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg bg-[var(--color-chrome-pill)] text-[var(--color-foreground)] transition-colors hover:bg-[var(--color-chrome-pill-hover)] lg:hidden"
           >
             <Menu aria-hidden={true} className="h-4 w-4" />
           </button>
@@ -580,48 +586,53 @@ function ControlPlaneShell() {
           <button
             type="button"
             onClick={() => setSection("overview")}
-            className="flex cursor-pointer items-center gap-2.5 rounded-xl px-1 py-1 text-left transition-opacity hover:opacity-85"
+            className="flex cursor-pointer items-center gap-2.5 rounded-lg px-1 py-1 text-left transition-opacity hover:opacity-85"
           >
             <FactoryMark />
-            <span className="font-sans text-[19px] font-bold tracking-[-0.035em] text-[var(--color-foreground)]">
-              conductor.
-            </span>
+            <div className="flex items-center gap-1.5">
+              <span className="font-sans text-[15px] font-semibold tracking-[-0.025em] text-[var(--color-foreground)]">
+                Conductor
+              </span>
+              <span className="rounded-md border border-[var(--color-border-strong)] bg-[var(--color-card)] px-1.5 py-0.5 font-mono text-[9px] font-medium text-[var(--color-muted-foreground)]">
+                v2
+              </span>
+            </div>
           </button>
         </div>
 
-        {/* Centered Pill Search Bar (Deel signature center pill) */}
+        {/* Clean Command / Filter Bar */}
         <div className="relative mx-auto hidden w-full max-w-md md:block lg:max-w-lg">
           <Search
             aria-hidden={true}
-            className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-muted-foreground)]"
+            className="pointer-events-none absolute left-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--color-muted-foreground)]"
           />
           <input
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             aria-label="Search tasks, repositories, or workflows"
-            placeholder="Search tasks, repos, or workflows..."
-            className="h-10 w-full rounded-full bg-[var(--color-chrome-pill)] pl-11 pr-14 text-xs text-[var(--color-foreground)] placeholder:text-[var(--color-muted-foreground)] transition-colors focus:bg-[var(--color-card)] focus:outline-none focus:ring-2 focus:ring-[var(--color-ring)]/20"
+            placeholder="Filter tasks, repos, workflows..."
+            className="h-9 w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)]/80 pl-10 pr-14 text-xs text-[var(--color-foreground)] placeholder:text-[var(--color-muted-foreground)] transition-colors focus:border-[var(--color-border-strong)] focus:bg-[var(--color-card)] focus:outline-none"
           />
           <button
             type="button"
             onClick={() => setPaletteOpen(true)}
             title="Open Command Palette (⌘K)"
-            className="kbd-chip absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer"
+            className="kbd-chip absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer"
           >
             ⌘K
           </button>
         </div>
 
-        {/* Right Circular Utility Pills + Operator/Status Pill */}
+        {/* Right Engineering Controls & Status Cluster */}
         <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={() => setPaletteOpen(true)}
             aria-label="Open command palette"
-            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[var(--color-chrome-pill)] text-[var(--color-foreground)] transition-colors hover:bg-[var(--color-chrome-pill-hover)] md:hidden"
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-foreground)] md:hidden"
           >
-            <Search aria-hidden={true} className="h-4 w-4" />
+            <Search aria-hidden={true} className="h-3.5 w-3.5" />
           </button>
 
           <button
@@ -630,79 +641,73 @@ function ControlPlaneShell() {
             title={demoMode ? "Demo Sandbox: ON (click to switch to live API)" : "Enable Demo Sandbox"}
             aria-label="Toggle Demo Sandbox"
             aria-pressed={demoMode}
-            className={`inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full transition-colors ${
+            className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-medium transition-colors ${
               demoMode
-                ? "bg-[var(--color-ink)] text-[var(--color-on-ink)]"
-                : "bg-[var(--color-chrome-pill)] text-[var(--color-foreground)] hover:bg-[var(--color-chrome-pill-hover)]"
+                ? "border-[var(--color-ink)] bg-[var(--color-ink)] text-[var(--color-on-ink)]"
+                : "border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]"
             }`}
           >
-            <FlaskConical aria-hidden={true} className="h-4 w-4" />
+            <FlaskConical aria-hidden={true} className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">{demoMode ? "Demo On" : "Demo"}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-            title={theme === "dark" ? "Light mode (T)" : "Dark mode (T)"}
-            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[var(--color-chrome-pill)] text-[var(--color-foreground)] transition-colors hover:bg-[var(--color-chrome-pill-hover)]"
-          >
-            {themeMounted && theme === "dark" ? (
-              <Sun aria-hidden={true} className="h-4 w-4" />
-            ) : (
-              <Moon aria-hidden={true} className="h-4 w-4" />
-            )}
-          </button>
+          {/* Compact Segmented Utility Group */}
+          <div className="inline-flex h-8 items-center overflow-hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-card)]">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              title={theme === "dark" ? "Light mode (T)" : "Dark mode (T)"}
+              className="inline-flex h-full w-8 cursor-pointer items-center justify-center text-[var(--color-muted-foreground)] transition-colors hover:bg-[var(--color-muted)] hover:text-[var(--color-foreground)]"
+            >
+              {themeMounted && theme === "dark" ? (
+                <Sun aria-hidden={true} className="h-3.5 w-3.5" />
+              ) : (
+                <Moon aria-hidden={true} className="h-3.5 w-3.5" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setAutoRefresh((v) => !v)}
+              aria-pressed={autoRefresh}
+              title={autoRefresh ? "5s Auto-Sync: ON (click to pause)" : "5s Auto-Sync: Paused"}
+              className="hidden h-full w-8 cursor-pointer items-center justify-center border-l border-[var(--color-border)] text-[var(--color-muted-foreground)] transition-colors hover:bg-[var(--color-muted)] hover:text-[var(--color-foreground)] sm:inline-flex"
+            >
+              {autoRefresh ? (
+                <Pause aria-hidden={true} className="h-3 w-3 text-[var(--color-foreground)]" />
+              ) : (
+                <Play aria-hidden={true} className="h-3 w-3" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => void refresh(false)}
+              aria-label="Sync control plane"
+              title="Sync now (R)"
+              className="inline-flex h-full w-8 cursor-pointer items-center justify-center border-l border-[var(--color-border)] text-[var(--color-muted-foreground)] transition-colors hover:bg-[var(--color-muted)] hover:text-[var(--color-foreground)]"
+            >
+              <RefreshCw
+                aria-hidden={true}
+                className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
+              />
+            </button>
+          </div>
 
-          <button
-            type="button"
-            onClick={() => setAutoRefresh((v) => !v)}
-            aria-pressed={autoRefresh}
-            title={autoRefresh ? "5s Auto-Sync: ON (click to pause)" : "5s Auto-Sync: Paused"}
-            className="hidden h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[var(--color-chrome-pill)] text-[var(--color-foreground)] transition-colors hover:bg-[var(--color-chrome-pill-hover)] sm:inline-flex"
-          >
-            {autoRefresh ? (
-              <Pause aria-hidden={true} className="h-3.5 w-3.5" />
-            ) : (
-              <Play aria-hidden={true} className="h-3.5 w-3.5" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => void refresh(false)}
-            aria-label="Sync control plane"
-            title="Sync now (R)"
-            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[var(--color-chrome-pill)] text-[var(--color-foreground)] transition-colors hover:bg-[var(--color-chrome-pill-hover)]"
-          >
-            <RefreshCw
-              aria-hidden={true}
-              className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
-            />
-          </button>
-
-          {/* Operator / Engine Status Pill */}
-          <div className="hidden items-center gap-2 rounded-full bg-[var(--color-chrome-pill)] py-1 pl-1.5 pr-3 sm:flex">
-            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--color-card)] font-mono text-[10px] font-semibold uppercase text-[var(--color-foreground)] shadow-2xs">
-              {authUser ? authUser.login.slice(0, 2) : "CP"}
+          {/* Live Engine / Operator Status Chip */}
+          <div className="hidden h-8 items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-2.5 sm:inline-flex">
+            <span className={`h-1.5 w-1.5 rounded-full ${statusDotClass}`} />
+            <span className="font-mono text-[11px] font-medium text-[var(--color-foreground)]">
+              {authUser ? `@${authUser.login}` : statusText}
             </span>
-            <div className="leading-tight">
-              <div className="text-xs font-semibold text-[var(--color-foreground)]">
-                {authUser ? `@${authUser.login}` : "Control Plane"}
-              </div>
-              <div className="flex items-center gap-1.5 text-[10px] text-[var(--color-muted-foreground)]">
-                <span className={`h-1.5 w-1.5 rounded-full ${statusDotClass}`} />
-                <span>{statusText}</span>
-              </div>
-            </div>
             {authEnabled && authUser && (
               <button
                 type="button"
                 onClick={() => void handleSignOut()}
                 title="Sign out"
                 aria-label="Sign out"
-                className="ml-1 inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-[var(--color-muted-foreground)] transition-colors hover:bg-[var(--color-card)] hover:text-[var(--color-foreground)]"
+                className="ml-0.5 inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded text-[var(--color-muted-foreground)] transition-colors hover:bg-[var(--color-muted)] hover:text-[var(--color-foreground)]"
               >
-                <LogOut aria-hidden={true} className="h-3.5 w-3.5" />
+                <LogOut aria-hidden={true} className="h-3 w-3" />
               </button>
             )}
           </div>
@@ -732,8 +737,8 @@ function ControlPlaneShell() {
               <div className="mb-4 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <FactoryMark />
-                  <span className="font-sans text-base font-bold tracking-[-0.03em] text-[var(--color-foreground)]">
-                    conductor.
+                  <span className="font-sans text-sm font-semibold tracking-[-0.02em] text-[var(--color-foreground)]">
+                    Conductor
                   </span>
                 </div>
                 <button
@@ -750,8 +755,8 @@ function ControlPlaneShell() {
           </div>
         )}
 
-        {/* Independently Scrolling Detached Main Sheet (Deel Signature rounded-tl-[24px]) */}
-        <main className="min-w-0 flex-1 overflow-y-auto bg-[var(--color-sheet)] lg:rounded-tl-[24px] lg:border-l lg:border-t lg:border-[var(--color-border)]">
+        {/* Independently Scrolling Detached Main Sheet */}
+        <main className="min-w-0 flex-1 overflow-y-auto bg-[var(--color-sheet)] lg:rounded-tl-[18px] lg:border-l lg:border-t lg:border-[var(--color-border)]">
           <div className="mx-auto w-full max-w-[1320px] space-y-6 p-5 sm:p-8">
             {/* Clean Sheet Header + Right Action Pills (Deel Quick Actions style) */}
             <div className="flex flex-wrap items-center justify-between gap-4">

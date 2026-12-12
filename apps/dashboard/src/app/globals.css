@@ -3,37 +3,37 @@
 :root {
   color-scheme: light;
 
-  /* Conductor — Deel-Inspired Minimalist Monochrome (Light) */
-  --color-chrome: #ECEEF2;
-  --color-chrome-pill: #E0E3E9;
-  --color-chrome-pill-hover: #D5D9E1;
-  --color-sheet: #F9FAFB;
-  --color-tray: #F2F3F6;
+  /* Conductor — Warm Monochrome Control Plane (Light) */
+  --color-chrome: #F0EFEA;
+  --color-chrome-pill: #E5E4DE;
+  --color-chrome-pill-hover: #DAD8D0;
+  --color-sheet: #FAF9F7;
+  --color-tray: #F3F2EE;
 
-  --color-background: #ECEEF2;
-  --color-background-deep: #E0E3E9;
-  --color-foreground: #141416;
+  --color-background: #F0EFEA;
+  --color-background-deep: #E5E4DE;
+  --color-foreground: #141413;
   --color-card: #FFFFFF;
-  --color-card-elevated: #F5F6F8;
-  --color-card-foreground: #141416;
+  --color-card-elevated: #F7F6F3;
+  --color-card-foreground: #141413;
 
-  --color-ink: #141416;
-  --color-ink-hover: #2C2C30;
+  --color-ink: #141413;
+  --color-ink-hover: #2C2C2A;
   --color-on-ink: #FFFFFF;
 
-  --color-terminal: #121215;
+  --color-terminal: #121211;
   --color-terminal-border: rgba(255, 255, 255, 0.12);
-  --color-terminal-fg: #F4F4F5;
-  --color-terminal-subtle: #A1A1AA;
+  --color-terminal-fg: #F4F4F0;
+  --color-terminal-subtle: #9E9D96;
 
-  --color-accent: #141416;
-  --color-accent-hover: #2C2C30;
+  --color-accent: #141413;
+  --color-accent-hover: #2C2C2A;
   --color-on-accent: #FFFFFF;
 
-  --color-muted: #EFEFF3;
-  --color-muted-foreground: #666A73;
-  --color-border: #E7E9EE;
-  --color-border-strong: #D2D6DF;
+  --color-muted: #EEEDE8;
+  --color-muted-foreground: #686761;
+  --color-border: #E5E4DE;
+  --color-border-strong: #CECDC5;
 
   /* Restrained semantic tones */
   --color-ok: #2E7D5B;
@@ -65,37 +65,37 @@
 html.dark {
   color-scheme: dark;
 
-  /* Conductor — Deel-Inspired Minimalist Monochrome (Dark) */
-  --color-chrome: #0A0A0D;
-  --color-chrome-pill: #17171D;
-  --color-chrome-pill-hover: #21212A;
-  --color-sheet: #121216;
-  --color-tray: #17171C;
+  /* Conductor — Warm Monochrome Control Plane (Dark) */
+  --color-chrome: #0A0A09;
+  --color-chrome-pill: #171715;
+  --color-chrome-pill-hover: #21211E;
+  --color-sheet: #121210;
+  --color-tray: #171715;
 
-  --color-background: #0A0A0D;
-  --color-background-deep: #060608;
-  --color-foreground: #FAFAFA;
-  --color-card: #1B1B21;
-  --color-card-elevated: #212128;
-  --color-card-foreground: #FAFAFA;
+  --color-background: #0A0A09;
+  --color-background-deep: #060605;
+  --color-foreground: #F5F5F1;
+  --color-card: #1A1A18;
+  --color-card-elevated: #20201D;
+  --color-card-foreground: #F5F5F1;
 
-  --color-ink: #FAFAFA;
-  --color-ink-hover: #E4E4E7;
-  --color-on-ink: #0A0A0D;
+  --color-ink: #F5F5F1;
+  --color-ink-hover: #DFDFD9;
+  --color-on-ink: #0A0A09;
 
-  --color-terminal: #0B0B0E;
-  --color-terminal-border: #272730;
-  --color-terminal-fg: #F4F4F5;
-  --color-terminal-subtle: #8E8E98;
+  --color-terminal: #0B0B0A;
+  --color-terminal-border: #272724;
+  --color-terminal-fg: #F2F2EE;
+  --color-terminal-subtle: #8C8B84;
 
-  --color-accent: #FAFAFA;
-  --color-accent-hover: #E4E4E7;
-  --color-on-accent: #0A0A0D;
+  --color-accent: #F5F5F1;
+  --color-accent-hover: #DFDFD9;
+  --color-on-accent: #0A0A09;
 
-  --color-muted: #23232B;
-  --color-muted-foreground: #9CA3AF;
-  --color-border: #262630;
-  --color-border-strong: #373745;
+  --color-muted: #22221F;
+  --color-muted-foreground: #94938C;
+  --color-border: #262622;
+  --color-border-strong: #383832;
 
   /* Restrained semantic tones tuned for dark-mode legibility */
   --color-ok: #52A87E;
