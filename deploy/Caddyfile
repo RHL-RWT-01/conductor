@@ -6,16 +6,21 @@
 		reverse_proxy factory-api:8080
 	}
 
-	# Control-plane API & healthcheck
-	handle /api/* {
-		reverse_proxy factory-api:8080
+	# Control-plane REST API & SSE log stream (Bearer-authenticated inside factory-api)
+	handle /api/v1/* {
+		reverse_proxy factory-api:8080 {
+			flush_interval -1
+		}
 	}
 	handle /healthz {
 		reverse_proxy factory-api:8080
 	}
 
-	# Standalone Next.js operational dashboard
+	# Standalone Next.js operational dashboard (includes /api/auth/* & /api/factory/* SSE proxy)
+	# Protect publicly exposed deployments by configuring GITHUB_OAUTH_CLIENT_ID/SECRET or DASHBOARD_PASSWORD.
 	handle {
-		reverse_proxy dashboard:3000
+		reverse_proxy dashboard:3000 {
+			flush_interval -1
+		}
 	}
 }

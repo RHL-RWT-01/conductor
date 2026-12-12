@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isAuthEnabled, SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,13 @@ async function proxyRequest(
   req: NextRequest,
   context: { params: Promise<{ path: string[] }> },
 ): Promise<NextResponse> {
+  if (isAuthEnabled()) {
+    const user = await verifySessionToken(req.cookies.get(SESSION_COOKIE_NAME)?.value);
+    if (!user) {
+      return NextResponse.json({ error: "authentication required" }, { status: 401 });
+    }
+  }
+
   const { path } = await context.params;
   const targetUrl = resolveUpstreamUrl(path || [], req.nextUrl.search);
 
@@ -26,6 +34,10 @@ async function proxyRequest(
   const accept = req.headers.get("accept");
   if (accept) {
     headers.set("accept", accept);
+  }
+  const lastEventId = req.headers.get("last-event-id");
+  if (lastEventId) {
+    headers.set("last-event-id", lastEventId);
   }
 
   // Inject Bearer token server-side so credentials never reach browser JS.
@@ -54,8 +66,22 @@ async function proxyRequest(
 
   try {
     const upstream = await fetch(targetUrl, init);
+    const upstreamContentType = upstream.headers.get("content-type") || "";
+
+    // Pass Server-Sent Events (SSE) streams directly without buffering.
+    if (upstreamContentType.includes("text/event-stream") && upstream.body) {
+      return new NextResponse(upstream.body, {
+        status: upstream.status,
+        headers: {
+          "content-type": "text/event-stream",
+          "cache-control": "no-cache, no-transform",
+          connection: "keep-alive",
+          "x-accel-buffering": "no",
+        },
+      });
+    }
+
     const respHeaders = new Headers();
-    const upstreamContentType = upstream.headers.get("content-type");
     if (upstreamContentType) {
       respHeaders.set("content-type", upstreamContentType);
     }

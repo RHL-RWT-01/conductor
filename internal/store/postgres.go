@@ -176,6 +176,7 @@ func (p *PostgresStore) UpsertRepository(ctx context.Context, repo domain.Reposi
 			updated_at = NOW()
 		RETURNING id, project_id, owner, name, full_name, clone_url, default_branch,
 			mirror_path, onboarding_status, baseline_status, max_concurrent_tasks, default_max_repairs,
+			default_agent_provider, default_agent_model, default_planner_model, default_reviewer_model,
 			profile_json, override_config_json, last_onboarded_at, created_at, updated_at
 	`,
 		repo.ID,
@@ -197,6 +198,7 @@ func (p *PostgresStore) GetRepository(ctx context.Context, id string) (domain.Re
 	row := p.pool.QueryRow(ctx, `
 		SELECT id, project_id, owner, name, full_name, clone_url, default_branch,
 			mirror_path, onboarding_status, baseline_status, max_concurrent_tasks, default_max_repairs,
+			default_agent_provider, default_agent_model, default_planner_model, default_reviewer_model,
 			profile_json, override_config_json, last_onboarded_at, created_at, updated_at
 		FROM repositories
 		WHERE id = $1
@@ -208,6 +210,7 @@ func (p *PostgresStore) GetRepositoryBySlug(ctx context.Context, fullName string
 	row := p.pool.QueryRow(ctx, `
 		SELECT id, project_id, owner, name, full_name, clone_url, default_branch,
 			mirror_path, onboarding_status, baseline_status, max_concurrent_tasks, default_max_repairs,
+			default_agent_provider, default_agent_model, default_planner_model, default_reviewer_model,
 			profile_json, override_config_json, last_onboarded_at, created_at, updated_at
 		FROM repositories
 		WHERE LOWER(full_name) = LOWER($1)
@@ -219,6 +222,7 @@ func (p *PostgresStore) ListRepositories(ctx context.Context) ([]domain.Reposito
 	rows, err := p.pool.Query(ctx, `
 		SELECT id, project_id, owner, name, full_name, clone_url, default_branch,
 			mirror_path, onboarding_status, baseline_status, max_concurrent_tasks, default_max_repairs,
+			default_agent_provider, default_agent_model, default_planner_model, default_reviewer_model,
 			profile_json, override_config_json, last_onboarded_at, created_at, updated_at
 		FROM repositories
 		ORDER BY full_name ASC
@@ -267,6 +271,7 @@ func (p *PostgresStore) UpdateRepositoryOnboarding(
 		WHERE id = $1
 		RETURNING id, project_id, owner, name, full_name, clone_url, default_branch,
 			mirror_path, onboarding_status, baseline_status, max_concurrent_tasks, default_max_repairs,
+			default_agent_provider, default_agent_model, default_planner_model, default_reviewer_model,
 			profile_json, override_config_json, last_onboarded_at, created_at, updated_at
 	`,
 		update.RepositoryID,
@@ -921,6 +926,10 @@ func scanRepository(row rowScanner) (domain.Repository, error) {
 		&baselineStatus,
 		&repo.MaxConcurrentTasks,
 		&repo.DefaultMaxRepairs,
+		&repo.DefaultAgentProvider,
+		&repo.DefaultAgentModel,
+		&repo.DefaultPlannerModel,
+		&repo.DefaultReviewerModel,
 		&profileRaw,
 		&overrideRaw,
 		&repo.LastOnboardedAt,

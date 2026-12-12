@@ -4,6 +4,7 @@ import type {
   Repository,
   Task,
   TaskDetailResponse,
+  TaskLogEvent,
   TaskRunsResponse,
   TriggerEvent,
   TriggerRule,
@@ -722,4 +723,73 @@ export function getDemoWorkflowDetail(workflowId: string): WorkflowDetailRespons
           ]),
     ],
   };
+}
+
+export function getDemoTaskLogs(taskId: string): TaskLogEvent[] {
+  return [
+    {
+      id: 1,
+      task_id: taskId,
+      stream: "workflow",
+      level: "info",
+      message: `Starting task pipeline for ${taskId}`,
+      created_at: ago(5),
+    },
+    {
+      id: 2,
+      task_id: taskId,
+      stream: "workflow",
+      level: "info",
+      message: "Gathered repository context at e7f4b21c (6 relevant files)",
+      created_at: ago(5),
+    },
+    {
+      id: 3,
+      task_id: taskId,
+      stream: "workflow",
+      level: "info",
+      message: "Generated implementation_plan/v1 (3 steps)",
+      created_at: ago(4),
+    },
+    {
+      id: 4,
+      task_id: taskId,
+      stream: "agent",
+      level: "info",
+      message: "Starting agent phase=implement attempt=1 provider=claude-cli model=claude-sonnet-4-20250514",
+      created_at: ago(3),
+    },
+    {
+      id: 5,
+      task_id: taskId,
+      stream: "agent",
+      level: "stdout",
+      message: "Updated internal/ledger/client.go and added 5 table-driven retry unit tests.",
+      created_at: ago(2),
+    },
+    {
+      id: 6,
+      task_id: taskId,
+      stream: "verify",
+      level: "info",
+      message: "[passed] unit-tests (9840ms): go test -race ./... passed",
+      created_at: ago(1),
+    },
+    {
+      id: 7,
+      task_id: taskId,
+      stream: "verify",
+      level: "info",
+      message: "[passed] vet (1180ms): go vet ./... passed",
+      created_at: ago(1),
+    },
+    {
+      id: 8,
+      task_id: taskId,
+      stream: "workflow",
+      level: "info",
+      message: "Published native GitHub Check Run (Conductor Verification) and opened Draft PR",
+      created_at: ago(1),
+    },
+  ];
 }

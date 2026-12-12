@@ -240,12 +240,19 @@ curl -fsS https://conductor.yourdomain.com/healthz
 # Expected: {"status":"ok"}
 ```
 
-### 2. Open the Conductor Dashboard
+### 2. Open & Authenticate the Conductor Dashboard
 
 Visit `https://conductor.yourdomain.com`.
-The Next.js server automatically injects `Authorization: Bearer $FACTORY_API_AUTH_TOKEN` server-side via `/api/factory/*` without exposing tokens to the browser.
+The Next.js server automatically injects `Authorization: Bearer $FACTORY_API_AUTH_TOKEN` server-side via `/api/factory/*` (including unbuffered SSE log streaming) without exposing tokens to the browser.
 
-> **Important:** Because the dashboard proxies API calls server-side with your Bearer token, you should put the public dashboard URL behind an identity layer (Cloudflare Access, Tailscale, Caddy basic auth, or VPC IP allowlisting) while keeping `/api/v1/webhooks/*` publicly reachable (webhooks are independently protected by per-rule HMAC-SHA256 signatures).
+**Built-in Dashboard Protection (Recommended for Cloud):**
+Conductor ships with built-in session authentication (`HttpOnly`, `SameSite=Lax`, HMAC-SHA256 signed cookie) that activates automatically whenever you configure either option in `terraform.tfvars`:
+- **GitHub OAuth App:** Set `github_oauth_client_id`, `github_oauth_client_secret`, and `github_allowed_users = "your-github-handle"`. Register the OAuth callback URL as `https://<your-domain>/api/auth/github/callback`. Signed-in GitHub handles are automatically used as plan-approval reviewer attribution.
+- **Operator Password Gate:** Set `dashboard_password` for instant single-team protection (can be used standalone or alongside GitHub OAuth).
+- External webhooks under `/api/v1/webhooks/*` remain publicly reachable and are independently verified via per-rule HMAC-SHA256 signatures.
+
+**Optional GitHub App Machine Auth (Native PR Check Runs):**
+Set `github_app_id`, `github_app_installation_id`, and `github_app_private_key` to mint short-lived installation tokens automatically and attach native `Conductor Verification` Check Runs to every Draft PR commit.
 
 ### 3. Connect Your Local CLI to the Cloud Deployment
 
@@ -260,9 +267,10 @@ export FACTORY_API_AUTH_TOKEN="$(cd infra/terraform/aws && terraform output -raw
 ### 4. Configure Autonomous Webhooks & Schedules
 
 In the dashboard, open **04 Triggers** → **New Trigger Rule**:
-- **GitHub:** Select your onboarded repo, choose `Plan Gate` or `Auto Draft PR`, copy the generated **POST Webhook Endpoint** and **HMAC-SHA256 Signing Secret** into GitHub Repository → *Settings → Webhooks* (`application/json`, events: *Issues*, *Issue comments*, *Workflow runs*).
+- **GitHub:** Select your onboarded repo, choose `Plan Gate` or `Auto Draft PR`, copy the generated **POST Webhook Endpoint** and **HMAC-SHA256 Signing Secret** into GitHub Repository → *Settings → Webhooks* (`application/json`, events: *Issues*, *Issue comments*, *Pull request reviews*, *Pull request review comments*, *Workflow runs*).
   - Label any issue `factory:auto` or comment `/factory fix` to trigger automatically.
   - Comment `/factory approve <task-id>` or `/factory reject <task-id>` from GitHub mobile/web to approve plans on the go.
+  - Leave a **Request Changes** review or inline review comment on any Conductor Draft PR to trigger an automatic follow-up commit on the same PR branch.
 - **Sentry:** Create a Sentry rule and paste the Webhook URL & Secret into Sentry Internal Integration.
 - **Custom JSON:** Map any external alerting/monitoring JSON payload using dot-paths (`alert.title`, `alert.description`, `alert.id`).
 - **Recurring Schedule:** Run periodic autonomous maintenance (e.g. every `1440` minutes for nightly flaky test/dependency audits).

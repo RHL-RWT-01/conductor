@@ -62,12 +62,32 @@ type GitHubPR struct {
 	HeadSHA string
 }
 
-// GitHubClient isolates authentication (fine-grained PAT / gh CLI in MVP; GitHub App later).
+type CheckRunRequest struct {
+	Owner      string
+	Repo       string
+	Name       string
+	HeadSHA    string
+	Status     string // "queued" | "in_progress" | "completed"
+	Conclusion string // "success" | "failure" | "neutral" | "action_required"
+	Title      string
+	Summary    string
+	Text       string
+}
+
+type GitHubCheckRun struct {
+	ID      int64
+	HTMLURL string
+	Status  string
+}
+
+// GitHubClient isolates authentication (GitHub App installation tokens, fine-grained PAT, or gh CLI).
 type GitHubClient interface {
 	GetRepository(ctx context.Context, owner, name string) (GitHubRepo, error)
 	GetIssue(ctx context.Context, owner, name string, number int) (GitHubIssue, error)
 	ListIssues(ctx context.Context, owner, name string, filter IssueFilter) ([]GitHubIssue, error)
 	CreateDraftPullRequest(ctx context.Context, req CreatePRRequest) (GitHubPR, error)
+	CreateIssueComment(ctx context.Context, owner, name string, number int, body string) error
+	CreateCheckRun(ctx context.Context, req CheckRunRequest) (GitHubCheckRun, error)
 	GetCloneToken(ctx context.Context, owner, name string) (string, error)
 }
 

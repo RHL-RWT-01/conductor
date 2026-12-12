@@ -85,12 +85,31 @@ func (p *Processor) ProcessRule(
 		return p.handlePlanDecisionCommand(ctx, rule, parsed, rawPayload)
 	}
 
+	// If this event targets an existing PR (e.g. pull_request_review feedback loop),
+	// resolve parent task lineage and increment recursion depth before checking the depth guard.
+	parentTaskID := ""
+	branchName := parsed.HeadBranch
+	effectiveDepth := parsed.RecursionDepth
+	if parsed.PRNumber > 0 {
+		if existingPR, err := p.Store.GetPullRequestByNumber(ctx, rule.RepositoryID, parsed.PRNumber); err == nil {
+			parentTaskID = existingPR.TaskID
+			if branchName == "" {
+				branchName = existingPR.HeadBranch
+			}
+			if parentTask, err := p.Store.GetTask(ctx, existingPR.TaskID); err == nil {
+				if parentTask.RecursionDepth+1 > effectiveDepth {
+					effectiveDepth = parentTask.RecursionDepth + 1
+				}
+			}
+		}
+	}
+
 	// Circuit breaker 1: recursion depth guard.
 	maxDepth := rule.MaxRecursionDepth
 	if maxDepth <= 0 {
 		maxDepth = 2
 	}
-	if parsed.RecursionDepth > maxDepth {
+	if effectiveDepth > maxDepth {
 		ev, _ := p.Store.RecordTriggerEvent(ctx, domain.TriggerEvent{
 			TriggerRuleID: rule.ID,
 			RepositoryID:  rule.RepositoryID,
@@ -98,7 +117,7 @@ func (p *Processor) ProcessRule(
 			EventType:     parsed.EventType,
 			DedupeKey:     parsed.DedupeKey,
 			Status:        domain.TriggerEventBlockedRecursion,
-			Reason:        fmt.Sprintf("recursion depth %d exceeds limit %d", parsed.RecursionDepth, maxDepth),
+			Reason:        fmt.Sprintf("recursion depth %d exceeds limit %d", effectiveDepth, maxDepth),
 			PayloadJSON:   rawPayload,
 		})
 		return ProcessOutcome{Event: ev}, nil
@@ -167,12 +186,19 @@ func (p *Processor) ProcessRule(
 
 	task, err := p.Store.CreateTask(ctx, domain.Task{
 		RepositoryID:      repository.ID,
+		ParentTaskID:      parentTaskID,
+		PRNumber:          parsed.PRNumber,
 		Title:             parsed.Title,
 		Description:       parsed.Description,
 		Status:            domain.TaskQueued,
 		AutonomyMode:      autonomy,
 		OriginTriggerID:   rule.ID,
-		RecursionDepth:    parsed.RecursionDepth,
+		RecursionDepth:    effectiveDepth,
+		BranchName:        branchName,
+		AgentProvider:     repository.DefaultAgentProvider,
+		AgentModel:        repository.DefaultAgentModel,
+		PlannerModel:      repository.DefaultPlannerModel,
+		ReviewerModel:     repository.DefaultReviewerModel,
 		Priority:          rule.Priority,
 		MaxRepairAttempts: maxRepairs,
 	})

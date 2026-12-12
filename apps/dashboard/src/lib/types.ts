@@ -80,6 +80,10 @@ export interface Repository {
   baseline_status: BaselineStatus;
   max_concurrent_tasks: number;
   default_max_repairs: number;
+  default_agent_provider?: string;
+  default_agent_model?: string;
+  default_planner_model?: string;
+  default_reviewer_model?: string;
   profile?: RepoProfile;
   last_onboarded_at?: string;
   created_at: string;
@@ -133,10 +137,16 @@ export interface Task {
   repository_id: string;
   issue_id?: string;
   workflow_run_id?: string;
+  parent_task_id?: string;
+  pr_number?: number;
   title: string;
   description: string;
   status: TaskStatus;
   branch_name?: string;
+  agent_provider?: string;
+  agent_model?: string;
+  planner_model?: string;
+  reviewer_model?: string;
   priority: number;
   max_repair_attempts: number;
   repair_attempts: number;
@@ -145,6 +155,16 @@ export interface Task {
   recursion_depth?: number;
   created_at: string;
   updated_at: string;
+}
+
+export interface TaskLogEvent {
+  id: number;
+  task_id: string;
+  workflow_run_id?: string;
+  stream: "workflow" | "agent" | "verify" | "review" | string;
+  level: "info" | "warn" | "error" | "stdout" | "stderr" | string;
+  message: string;
+  created_at: string;
 }
 
 export interface CheckResult {

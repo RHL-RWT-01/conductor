@@ -91,10 +91,11 @@ func (m *Manager) SyncMirror(ctx context.Context, repoID, cloneURL, token string
 }
 
 type CheckoutOptions struct {
-	MirrorPath    string
-	WorkspaceID   string
-	DefaultBranch string
-	BranchName    string
+	MirrorPath     string
+	WorkspaceID    string
+	DefaultBranch  string
+	BranchName     string
+	ExistingBranch bool
 }
 
 type CheckoutResult struct {
@@ -118,9 +119,14 @@ func (m *Manager) CheckoutWorkspace(ctx context.Context, opts CheckoutOptions) (
 		return CheckoutResult{}, fmt.Errorf("creating workspace parent directory: %w", err)
 	}
 
+	cloneBranch := opts.DefaultBranch
+	if opts.ExistingBranch && opts.BranchName != "" {
+		cloneBranch = opts.BranchName
+	}
+
 	cloneArgs := []string{"clone", "--no-hardlinks"}
-	if opts.DefaultBranch != "" {
-		cloneArgs = append(cloneArgs, "--branch", opts.DefaultBranch)
+	if cloneBranch != "" {
+		cloneArgs = append(cloneArgs, "--branch", cloneBranch)
 	}
 	cloneArgs = append(cloneArgs, opts.MirrorPath, wsPath)
 
@@ -128,7 +134,7 @@ func (m *Manager) CheckoutWorkspace(ctx context.Context, opts CheckoutOptions) (
 		return CheckoutResult{}, fmt.Errorf("cloning standalone workspace: %w", err)
 	}
 
-	if opts.BranchName != "" {
+	if opts.BranchName != "" && !opts.ExistingBranch {
 		if _, err := m.runGit(ctx, nil, "-C", wsPath, "checkout", "-b", opts.BranchName); err != nil {
 			return CheckoutResult{}, fmt.Errorf("creating branch %q: %w", opts.BranchName, err)
 		}

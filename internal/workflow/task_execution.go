@@ -236,16 +236,26 @@ func (h *TaskPipelineHandler) checkoutTaskWorkspace(
 		return taskWorkspaceOutput{}, err
 	}
 
-	branchName := repo.SlugifyBranchName(prepared.Task.ID, prepared.Title)
+	branchName := strings.TrimSpace(prepared.Task.BranchName)
+	existingBranch := prepared.Task.PRNumber > 0 && branchName != ""
+	if branchName == "" {
+		branchName = repo.SlugifyBranchName(prepared.Task.ID, prepared.Title)
+	}
 	wsID := domain.NewID("ws")
 	checkedOut, err := h.RepoMgr.CheckoutWorkspace(ctx, repo.CheckoutOptions{
-		MirrorPath:    mirrorPath,
-		WorkspaceID:   wsID,
-		DefaultBranch: prepared.Repository.DefaultBranch,
-		BranchName:    branchName,
+		MirrorPath:     mirrorPath,
+		WorkspaceID:    wsID,
+		DefaultBranch:  prepared.Repository.DefaultBranch,
+		BranchName:     branchName,
+		ExistingBranch: existingBranch,
 	})
 	if err != nil {
 		return taskWorkspaceOutput{}, err
+	}
+	if existingBranch {
+		h.emitLog(ctx, prepared.Task.ID, workflowRunID, "workflow", "info", "Checked out existing PR #%d branch %q at %s", prepared.Task.PRNumber, branchName, checkedOut.HeadSHA[:min(8, len(checkedOut.HeadSHA))])
+	} else {
+		h.emitLog(ctx, prepared.Task.ID, workflowRunID, "workflow", "info", "Checked out new task branch %q from %s", branchName, checkedOut.HeadSHA[:min(8, len(checkedOut.HeadSHA))])
 	}
 
 	_, err = h.Store.CreateWorkspace(ctx, domain.Workspace{
@@ -280,25 +290,42 @@ func (h *TaskPipelineHandler) runAgentAttempt(
 	attempt int,
 	repairCtx *contracts.RepairContext,
 ) (agentExecStepOutput, error) {
+	providerOverride := strings.TrimSpace(prepared.Task.AgentProvider)
+	if providerOverride == "" {
+		providerOverride = strings.TrimSpace(prepared.Repository.DefaultAgentProvider)
+	}
+	modelOverride := strings.TrimSpace(prepared.Task.AgentModel)
+	if modelOverride == "" {
+		modelOverride = strings.TrimSpace(prepared.Repository.DefaultAgentModel)
+	}
+
+	h.emitLog(ctx, prepared.Task.ID, workflowRunID, "agent", "info", "Starting agent phase=%s attempt=%d provider=%s model=%s", mode, attempt, firstOrAuto(providerOverride), firstOrAuto(modelOverride))
+
 	assignment := contracts.TaskAssignment{
-		SchemaVersion: contracts.SchemaTaskAssignmentV1,
-		TaskID:        prepared.Task.ID,
-		WorkflowRunID: workflowRunID,
-		Mode:          mode,
-		Attempt:       attempt,
-		WorkspacePath: ws.WorkspacePath,
-		BaseSHA:       ws.BaseSHA,
-		BranchName:    ws.BranchName,
-		Plan:          generated.Plan,
-		RepairContext: repairCtx,
+		SchemaVersion:    contracts.SchemaTaskAssignmentV1,
+		TaskID:           prepared.Task.ID,
+		WorkflowRunID:    workflowRunID,
+		Mode:             mode,
+		Attempt:          attempt,
+		WorkspacePath:    ws.WorkspacePath,
+		BaseSHA:          ws.BaseSHA,
+		BranchName:       ws.BranchName,
+		ProviderOverride: providerOverride,
+		ModelOverride:    modelOverride,
+		Plan:             generated.Plan,
+		RepairContext:    repairCtx,
 		Constraints: contracts.TaskConstraints{
 			TimeoutSeconds:         900, // ADR-001 guardrail: 15m
 			AllowGitPush:           false,
 			AllowDependencyChanges: false,
 		},
+		LogSink: func(stream, level, line string) {
+			h.emitLog(ctx, prepared.Task.ID, workflowRunID, stream, level, "%s", line)
+		},
 	}
 
 	agentRes, execErr := h.Agent.Execute(ctx, assignment)
+	h.emitLog(ctx, prepared.Task.ID, workflowRunID, "agent", "info", "Agent finished status=%s provider=%s model=%s duration=%dms", agentRes.Status, agentRes.Provider, agentRes.Model, agentRes.Usage.DurationMS)
 
 	commitMsg := fmt.Sprintf("factory(%s): %s", mode, prepared.Title)
 	headSHA, _, commitErr := h.RepoMgr.CommitAllChanges(ctx, ws.WorkspacePath, prepared.Task.ID, commitMsg)
@@ -358,6 +385,8 @@ func (h *TaskPipelineHandler) runTaskVerification(
 		}, nil
 	}
 
+	h.emitLog(ctx, prepared.Task.ID, workflowRunID, "verify", "info", "Running offline verification attempt #%d (head=%s)", attempt, headSHA[:min(8, len(headSHA))])
+
 	report, err := h.Verifier.Run(ctx, verify.RunRequest{
 		ArtifactPrefix: fmt.Sprintf("tasks/%s/%s/verify-%d", prepared.Task.ID, workflowRunID, attempt),
 		WorkspaceDir:   ws.WorkspacePath,
@@ -367,7 +396,16 @@ func (h *TaskPipelineHandler) runTaskVerification(
 		SkipBootstrap:  skipBootstrap,
 	})
 	if err != nil {
+		h.emitLog(ctx, prepared.Task.ID, workflowRunID, "verify", "error", "Verification runner error: %v", err)
 		return contracts.VerificationReport{}, err
+	}
+
+	for _, c := range report.Checks {
+		lvl := "info"
+		if c.Status == contracts.CheckStatusFailed || c.Status == contracts.CheckStatusError {
+			lvl = "error"
+		}
+		h.emitLog(ctx, prepared.Task.ID, workflowRunID, "verify", lvl, "[%s] %s (%dms): %s", c.Status, c.Kind, c.DurationMS, c.Summary)
 	}
 
 	if stats, statErr := h.RepoMgr.GetDiffStats(ctx, ws.WorkspacePath, ws.BaseSHA); statErr == nil {
@@ -512,6 +550,55 @@ func (h *TaskPipelineHandler) pushAndCreateDraftPR(
 		if err := h.RepoMgr.PushBranch(ctx, ws.WorkspacePath, prepared.Repository.CloneURL, ws.BranchName, token); err != nil {
 			return domain.PullRequestRecord{}, err
 		}
+		h.emitLog(ctx, prepared.Task.ID, workflowRunID, "workflow", "info", "Pushed branch %q (%s) to GitHub", ws.BranchName, headSHA[:min(8, len(headSHA))])
+
+		// Publish native GitHub Check Run when credentials support checks:write (GitHub App).
+		conclusion := "success"
+		if verifyReport.Status != contracts.VerificationStatusPassed {
+			conclusion = "failure"
+		}
+		if _, checkErr := h.GitHub.CreateCheckRun(ctx, contracts.CheckRunRequest{
+			Owner:      prepared.Repository.Owner,
+			Repo:       prepared.Repository.Name,
+			Name:       "Conductor Verification",
+			HeadSHA:    headSHA,
+			Status:     "completed",
+			Conclusion: conclusion,
+			Title:      fmt.Sprintf("Offline sandbox verification: %s", verifyReport.Status),
+			Summary:    formatCheckRunSummary(verifyReport),
+		}); checkErr != nil {
+			h.emitLog(ctx, prepared.Task.ID, workflowRunID, "workflow", "warn", "Skipped native GitHub Check Run (requires GitHub App checks:write): %v", checkErr)
+		} else {
+			h.emitLog(ctx, prepared.Task.ID, workflowRunID, "workflow", "info", "Published native GitHub Check Run for %s", headSHA[:min(8, len(headSHA))])
+		}
+	}
+
+	// Recursive PR feedback mode: update existing PR branch and post a reply comment instead of creating a duplicate PR.
+	if prepared.Task.PRNumber > 0 {
+		commentBody := fmt.Sprintf(
+			"### Conductor Follow-Up Update (`%s`)\n\nPushed new commit `%s` addressing review feedback on `%s`.\n\n%s",
+			prepared.Task.ID,
+			headSHA[:min(8, len(headSHA))],
+			ws.BranchName,
+			formatCheckRunSummary(verifyReport),
+		)
+		if err := h.GitHub.CreateIssueComment(ctx, prepared.Repository.Owner, prepared.Repository.Name, prepared.Task.PRNumber, commentBody); err != nil {
+			h.emitLog(ctx, prepared.Task.ID, workflowRunID, "workflow", "warn", "Could not post follow-up PR comment on #%d: %v", prepared.Task.PRNumber, err)
+		}
+		prURL := fmt.Sprintf("https://github.com/%s/pull/%d", prepared.Repository.FullName, prepared.Task.PRNumber)
+		return h.Store.UpsertPullRequest(ctx, domain.PullRequestRecord{
+			IdempotencyKey: fmt.Sprintf("%s:pr:1", workflowRunID),
+			RepositoryID:   prepared.Repository.ID,
+			TaskID:         prepared.Task.ID,
+			WorkflowRunID:  workflowRunID,
+			PRNumber:       prepared.Task.PRNumber,
+			URL:            prURL,
+			HeadBranch:     ws.BranchName,
+			BaseBranch:     prepared.Repository.DefaultBranch,
+			HeadSHA:        headSHA,
+			State:          "open",
+			Draft:          true,
+		})
 	}
 
 	ghPR, err := h.GitHub.CreateDraftPullRequest(ctx, contracts.CreatePRRequest{
@@ -586,7 +673,24 @@ func formatDraftPRBody(
 		}
 	}
 
-	fmt.Fprintf(&b, "\n---\n*Generated as a **Draft PR** by Engineering Factory (`task=%s`, `workflow=%s`). Human review and merge required.*\n",
+	fmt.Fprintf(&b, "\n---\n*Generated as a **Draft PR** by Conductor (`task=%s`, `workflow=%s`). Human review and merge required.*\n",
 		prepared.Task.ID, workflowRunID)
 	return b.String()
+}
+
+func formatCheckRunSummary(report contracts.VerificationReport) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "**Overall verification status:** `%s`\n\n", report.Status)
+	b.WriteString("| Check | Status | Duration | Summary |\n|---|---|---|---|\n")
+	for _, c := range report.Checks {
+		fmt.Fprintf(&b, "| `%s` | `%s` | %dms | %s |\n", c.Kind, c.Status, c.DurationMS, c.Summary)
+	}
+	return b.String()
+}
+
+func firstOrAuto(v string) string {
+	if strings.TrimSpace(v) == "" {
+		return "auto"
+	}
+	return v
 }

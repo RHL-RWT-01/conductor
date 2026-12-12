@@ -5,6 +5,7 @@ import type {
   Repository,
   Task,
   TaskDetailResponse,
+  TaskLogEvent,
   TaskRunsResponse,
   TriggerEvent,
   TriggerFilter,
@@ -143,7 +144,14 @@ export const factoryApi = {
 
   updateRepoPolicy: (
     id: string,
-    policy: { max_concurrent_tasks: number; default_max_repairs: number },
+    policy: {
+      max_concurrent_tasks: number;
+      default_max_repairs: number;
+      default_agent_provider?: string;
+      default_agent_model?: string;
+      default_planner_model?: string;
+      default_reviewer_model?: string;
+    },
   ) =>
     request<Repository>(`/api/v1/repos/${encodeURIComponent(id)}/policy`, {
       method: "PATCH",
@@ -169,6 +177,8 @@ export const factoryApi = {
     description?: string;
     priority?: number;
     autonomy_mode?: AutonomyMode;
+    agent_provider?: string;
+    agent_model?: string;
   }) =>
     request<{ task: Task; workflow_run_id: string }>("/api/v1/tasks", {
       method: "POST",
@@ -180,6 +190,17 @@ export const factoryApi = {
 
   getTaskRuns: (id: string) =>
     request<TaskRunsResponse>(`/api/v1/tasks/${encodeURIComponent(id)}/runs`),
+
+  getTaskLogs: async (id: string, afterId = 0) => {
+    const qs = afterId > 0 ? `?after_id=${afterId}` : "";
+    const data = await request<{ logs: TaskLogEvent[] }>(
+      `/api/v1/tasks/${encodeURIComponent(id)}/logs${qs}`,
+    );
+    return data.logs || [];
+  },
+
+  taskLogsStreamURL: (id: string) =>
+    `${API_BASE}/api/v1/tasks/${encodeURIComponent(id)}/logs/stream`,
 
   decidePlan: (
     id: string,

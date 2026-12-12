@@ -134,17 +134,20 @@ type RepairContext struct {
 
 // TaskAssignment is the versioned v1 input handed to an Agent worker.
 type TaskAssignment struct {
-	SchemaVersion string             `json:"schema_version"`
-	TaskID        string             `json:"task_id"`
-	WorkflowRunID string             `json:"workflow_run_id"`
-	Mode          string             `json:"mode"` // "implement" | "repair" | "inspect"
-	Attempt       int                `json:"attempt"`
-	WorkspacePath string             `json:"workspace_path"`
-	BaseSHA       string             `json:"base_sha"`
-	BranchName    string             `json:"branch_name"`
-	Plan          ImplementationPlan `json:"plan"`
-	RepairContext *RepairContext     `json:"repair_context,omitempty"`
-	Constraints   TaskConstraints    `json:"constraints"`
+	SchemaVersion    string                           `json:"schema_version"`
+	TaskID           string                           `json:"task_id"`
+	WorkflowRunID    string                           `json:"workflow_run_id"`
+	Mode             string                           `json:"mode"` // "implement" | "repair" | "inspect"
+	Attempt          int                              `json:"attempt"`
+	WorkspacePath    string                           `json:"workspace_path"`
+	BaseSHA          string                           `json:"base_sha"`
+	BranchName       string                           `json:"branch_name"`
+	ProviderOverride string                           `json:"provider_override,omitempty"`
+	ModelOverride    string                           `json:"model_override,omitempty"`
+	Plan             ImplementationPlan               `json:"plan"`
+	RepairContext    *RepairContext                   `json:"repair_context,omitempty"`
+	Constraints      TaskConstraints                  `json:"constraints"`
+	LogSink          func(stream, level, line string) `json:"-"`
 }
 
 func (a TaskAssignment) Validate() error {

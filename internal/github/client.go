@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/rahul-rawat/engineering-factory/internal/contracts"
@@ -79,9 +80,28 @@ func NewClient(opts ...Option) *Client {
 	return c
 }
 
-// DefaultTokenProvider checks GITHUB_TOKEN, GH_TOKEN, then `gh auth token`.
+var (
+	envAppOnce   sync.Once
+	envAppSource *AppTokenSource
+	envAppErr    error
+)
+
+// DefaultTokenProvider checks GitHub App credentials first (GITHUB_APP_ID + GITHUB_APP_INSTALLATION_ID),
+// then GITHUB_TOKEN, GH_TOKEN, and finally `gh auth token`.
 // An empty token is returned without error for unauthenticated public repository reads.
 func DefaultTokenProvider(ctx context.Context) (string, error) {
+	if os.Getenv("GITHUB_APP_ID") != "" && os.Getenv("GITHUB_APP_INSTALLATION_ID") != "" {
+		envAppOnce.Do(func() {
+			envAppSource, envAppErr = NewAppTokenSourceFromEnv()
+		})
+		if envAppErr != nil {
+			return "", envAppErr
+		}
+		if envAppSource != nil {
+			return envAppSource.Token(ctx)
+		}
+	}
+
 	if tok := strings.TrimSpace(os.Getenv("GITHUB_TOKEN")); tok != "" {
 		return tok, nil
 	}
@@ -229,6 +249,55 @@ func (c *Client) CreateDraftPullRequest(
 		State:   payload.State,
 		Draft:   payload.Draft,
 		HeadSHA: payload.Head.SHA,
+	}, nil
+}
+
+func (c *Client) CreateIssueComment(
+	ctx context.Context,
+	owner string,
+	name string,
+	number int,
+	body string,
+) error {
+	endpoint := fmt.Sprintf("/repos/%s/%s/issues/%d/comments", url.PathEscape(owner), url.PathEscape(name), number)
+	return c.doJSON(ctx, http.MethodPost, endpoint, map[string]string{"body": body}, nil)
+}
+
+func (c *Client) CreateCheckRun(
+	ctx context.Context,
+	req contracts.CheckRunRequest,
+) (contracts.GitHubCheckRun, error) {
+	status := req.Status
+	if status == "" {
+		status = "completed"
+	}
+	payload := map[string]any{
+		"name":     req.Name,
+		"head_sha": req.HeadSHA,
+		"status":   status,
+		"output": map[string]string{
+			"title":   req.Title,
+			"summary": req.Summary,
+			"text":    req.Text,
+		},
+	}
+	if req.Conclusion != "" && status == "completed" {
+		payload["conclusion"] = req.Conclusion
+	}
+
+	var resp struct {
+		ID      int64  `json:"id"`
+		HTMLURL string `json:"html_url"`
+		Status  string `json:"status"`
+	}
+	endpoint := fmt.Sprintf("/repos/%s/%s/check-runs", url.PathEscape(req.Owner), url.PathEscape(req.Repo))
+	if err := c.doJSON(ctx, http.MethodPost, endpoint, payload, &resp); err != nil {
+		return contracts.GitHubCheckRun{}, err
+	}
+	return contracts.GitHubCheckRun{
+		ID:      resp.ID,
+		HTMLURL: resp.HTMLURL,
+		Status:  resp.Status,
 	}, nil
 }
 

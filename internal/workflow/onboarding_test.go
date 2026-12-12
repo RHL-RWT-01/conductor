@@ -43,6 +43,14 @@ func (f *fakeGitHub) CreateDraftPullRequest(_ context.Context, _ contracts.Creat
 	return contracts.GitHubPR{}, nil
 }
 
+func (f *fakeGitHub) CreateIssueComment(_ context.Context, _, _ string, _ int, _ string) error {
+	return nil
+}
+
+func (f *fakeGitHub) CreateCheckRun(_ context.Context, _ contracts.CheckRunRequest) (contracts.GitHubCheckRun, error) {
+	return contracts.GitHubCheckRun{ID: 1, Status: "completed"}, nil
+}
+
 func (f *fakeGitHub) GetCloneToken(_ context.Context, _, _ string) (string, error) {
 	return "", nil
 }

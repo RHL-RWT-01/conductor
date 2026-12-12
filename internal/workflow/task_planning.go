@@ -88,29 +88,37 @@ func (h *TaskPipelineHandler) Run(ctx context.Context, rc *engine.RunContext) (a
 		return nil, engine.Permanent(fmt.Errorf("task_id is required"))
 	}
 
+	h.emitLog(ctx, input.TaskID, rc.Run.ID, "workflow", "info", "Starting task pipeline for %s", input.TaskID)
+
 	prepared, err := engine.Step(ctx, rc, "load_task_and_issue", func(ctx context.Context) (preparedTaskContext, error) {
 		return h.prepareTaskAndIssue(ctx, input)
 	})
 	if err != nil {
+		h.emitLog(ctx, input.TaskID, rc.Run.ID, "workflow", "error", "Failed loading task context: %v", err)
 		h.markTaskFailed(input.TaskID)
 		return nil, err
 	}
+	h.emitLog(ctx, prepared.Task.ID, rc.Run.ID, "workflow", "info", "Loaded task %q on %s", prepared.Title, prepared.Repository.FullName)
 
 	gathered, err := engine.Step(ctx, rc, "gather_repo_context", func(ctx context.Context) (gatheredContextOutput, error) {
 		return h.gatherRepoContext(ctx, rc.Run.ID, prepared)
 	})
 	if err != nil {
+		h.emitLog(ctx, prepared.Task.ID, rc.Run.ID, "workflow", "error", "Failed gathering repo context: %v", err)
 		h.markTaskFailed(input.TaskID)
 		return nil, err
 	}
+	h.emitLog(ctx, prepared.Task.ID, rc.Run.ID, "workflow", "info", "Gathered context at %s (%d relevant files)", gathered.HeadSHA[:min(8, len(gathered.HeadSHA))], len(gathered.Context.RelevantFiles))
 
 	generated, err := engine.Step(ctx, rc, "generate_implementation_plan", func(ctx context.Context) (generatedPlanOutput, error) {
 		return h.generateAndPersistPlan(ctx, rc.Run.ID, prepared, gathered)
 	})
 	if err != nil {
+		h.emitLog(ctx, prepared.Task.ID, rc.Run.ID, "workflow", "error", "Plan generation failed: %v", err)
 		h.markTaskFailed(input.TaskID)
 		return nil, err
 	}
+	h.emitLog(ctx, prepared.Task.ID, rc.Run.ID, "workflow", "info", "Generated plan v%d (%d steps): %s", generated.Version, len(generated.Plan.Steps), generated.Plan.Summary)
 
 	var decision domain.PlanDecision
 	if prepared.Task.AutonomyMode == domain.AutonomyAutoDraftPR {
@@ -358,6 +366,30 @@ func (h *TaskPipelineHandler) sendNotification(ctx context.Context, ev notify.Ev
 		return
 	}
 	_ = h.Notifier.Notify(ctx, ev)
+}
+
+func (h *TaskPipelineHandler) emitLog(
+	ctx context.Context,
+	taskID string,
+	workflowRunID string,
+	stream string,
+	level string,
+	format string,
+	args ...any,
+) {
+	if h.Store == nil || taskID == "" {
+		return
+	}
+	msg := fmt.Sprintf(format, args...)
+	logCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	_, _ = h.Store.AppendTaskLog(logCtx, domain.TaskLogEvent{
+		TaskID:        taskID,
+		WorkflowRunID: workflowRunID,
+		Stream:        stream,
+		Level:         level,
+		Message:       msg,
+	})
 }
 
 func (h *TaskPipelineHandler) recordPlanDecision(

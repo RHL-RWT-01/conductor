@@ -104,6 +104,10 @@ type Store interface {
 
 	UpsertPullRequest(ctx context.Context, pr domain.PullRequestRecord) (domain.PullRequestRecord, error)
 	GetPullRequestByTask(ctx context.Context, taskID string) (domain.PullRequestRecord, error)
+	GetPullRequestByNumber(ctx context.Context, repositoryID string, prNumber int) (domain.PullRequestRecord, error)
+
+	AppendTaskLog(ctx context.Context, entry domain.TaskLogEvent) (domain.TaskLogEvent, error)
+	ListTaskLogs(ctx context.Context, taskID string, afterID int64, limit int) ([]domain.TaskLogEvent, error)
 
 	ComputeMetrics(ctx context.Context) (domain.FactoryMetrics, error)
 	GetSpendSince(ctx context.Context, since time.Time) (float64, error)

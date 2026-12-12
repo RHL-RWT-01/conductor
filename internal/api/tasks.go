@@ -16,13 +16,19 @@ import (
 )
 
 type createTaskRequest struct {
-	RepositoryID string              `json:"repository_id,omitempty"`
-	Repo         string              `json:"repo,omitempty"`
-	IssueNumber  int                 `json:"issue_number,omitempty"`
-	Title        string              `json:"title,omitempty"`
-	Description  string              `json:"description,omitempty"`
-	Priority     int                 `json:"priority,omitempty"`
-	AutonomyMode domain.AutonomyMode `json:"autonomy_mode,omitempty"`
+	RepositoryID  string              `json:"repository_id,omitempty"`
+	Repo          string              `json:"repo,omitempty"`
+	IssueNumber   int                 `json:"issue_number,omitempty"`
+	PRNumber      int                 `json:"pr_number,omitempty"`
+	BranchName    string              `json:"branch_name,omitempty"`
+	Title         string              `json:"title,omitempty"`
+	Description   string              `json:"description,omitempty"`
+	Priority      int                 `json:"priority,omitempty"`
+	AutonomyMode  domain.AutonomyMode `json:"autonomy_mode,omitempty"`
+	AgentProvider string              `json:"agent_provider,omitempty"`
+	AgentModel    string              `json:"agent_model,omitempty"`
+	PlannerModel  string              `json:"planner_model,omitempty"`
+	ReviewerModel string              `json:"reviewer_model,omitempty"`
 }
 
 func (s *Server) handleCreateTask(w http.ResponseWriter, r *http.Request) {
@@ -78,12 +84,35 @@ func (s *Server) handleCreateTask(w http.ResponseWriter, r *http.Request) {
 		autonomy = domain.AutonomyRequirePlanApproval
 	}
 
+	agentProvider := strings.TrimSpace(req.AgentProvider)
+	if agentProvider == "" {
+		agentProvider = repository.DefaultAgentProvider
+	}
+	agentModel := strings.TrimSpace(req.AgentModel)
+	if agentModel == "" {
+		agentModel = repository.DefaultAgentModel
+	}
+	plannerModel := strings.TrimSpace(req.PlannerModel)
+	if plannerModel == "" {
+		plannerModel = repository.DefaultPlannerModel
+	}
+	reviewerModel := strings.TrimSpace(req.ReviewerModel)
+	if reviewerModel == "" {
+		reviewerModel = repository.DefaultReviewerModel
+	}
+
 	task, err := s.store.CreateTask(r.Context(), domain.Task{
 		RepositoryID:      repository.ID,
+		PRNumber:          req.PRNumber,
+		BranchName:        strings.TrimSpace(req.BranchName),
 		Title:             title,
 		Description:       strings.TrimSpace(req.Description),
 		Status:            domain.TaskQueued,
 		AutonomyMode:      autonomy,
+		AgentProvider:     agentProvider,
+		AgentModel:        agentModel,
+		PlannerModel:      plannerModel,
+		ReviewerModel:     reviewerModel,
 		Priority:          req.Priority,
 		MaxRepairAttempts: maxRepairs,
 	})

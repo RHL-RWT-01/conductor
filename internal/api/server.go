@@ -160,6 +160,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/v1/tasks/{id}", s.handleGetTask)
 	s.mux.HandleFunc("GET /api/v1/tasks/{id}/plan", s.handleGetTaskPlan)
 	s.mux.HandleFunc("GET /api/v1/tasks/{id}/runs", s.handleGetTaskRuns)
+	s.mux.HandleFunc("GET /api/v1/tasks/{id}/logs", s.handleGetTaskLogs)
+	s.mux.HandleFunc("GET /api/v1/tasks/{id}/logs/stream", s.handleStreamTaskLogs)
 	s.mux.HandleFunc("GET /api/v1/tasks/{id}/review", s.handleGetTaskReview)
 	s.mux.HandleFunc("GET /api/v1/tasks/{id}/pr", s.handleGetTaskPR)
 	s.mux.HandleFunc("POST /api/v1/tasks/{id}/approve", s.handleApproveTaskPlan)

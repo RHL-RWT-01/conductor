@@ -260,50 +260,76 @@ func buildAgent(
 	model := firstNonEmpty(os.Getenv("CLAUDE_MODEL"), os.Getenv("ANTHROPIC_MODEL"))
 	agentImage := strings.TrimSpace(os.Getenv("FACTORY_AGENT_IMAGE"))
 
-	switch mode {
-	case "stub":
-		return agent.NewStubAgent(nil)
-	case "claude-docker":
-		return agent.NewClaudeCodeAgent(
+	providers := map[string]contracts.Agent{
+		"stub": agent.NewStubAgent(nil),
+	}
+
+	if agentImage != "" && proxyURL != "" {
+		providers["claude-docker"] = agent.NewClaudeCodeAgent(
 			sb,
 			artStore,
 			agent.WithModel(model),
 			agent.WithSandboxImage(agentImage),
 			agent.WithEgressProxyURL(proxyURL),
 		)
-	case "claude-cli":
+	}
+	if claudeBin != "" {
 		if ag, err := agent.NewLocalClaudeCodeAgent(
 			artStore,
 			agent.WithLocalClaudeBinary(claudeBin),
 			agent.WithLocalClaudeModel(model),
 		); err == nil {
-			return ag
-		} else {
-			logger.Warn("LocalClaudeCodeAgent init failed; falling back to StubAgent", "err", err)
+			providers["claude-cli"] = ag
 		}
-		return agent.NewStubAgent(nil)
-	default:
-		if agentImage != "" && proxyURL != "" {
-			return agent.NewClaudeCodeAgent(
+	}
+	if codexBin := agent.FindCLIBinary("CODEX_BIN", "codex"); codexBin != "" {
+		if ag, err := agent.NewCodexLocalAgent(codexBin, os.Getenv("CODEX_MODEL"), artStore); err == nil {
+			providers["codex-cli"] = ag
+		}
+	}
+	if geminiBin := agent.FindCLIBinary("GEMINI_BIN", "gemini"); geminiBin != "" {
+		if ag, err := agent.NewGeminiLocalAgent(geminiBin, os.Getenv("GEMINI_MODEL"), artStore); err == nil {
+			providers["gemini-cli"] = ag
+		}
+	}
+
+	var defaultAg contracts.Agent
+	switch mode {
+	case "stub":
+		defaultAg = providers["stub"]
+	case "claude-docker":
+		if ag, ok := providers["claude-docker"]; ok {
+			defaultAg = ag
+		} else {
+			defaultAg = agent.NewClaudeCodeAgent(
 				sb,
 				artStore,
 				agent.WithModel(model),
 				agent.WithSandboxImage(agentImage),
 				agent.WithEgressProxyURL(proxyURL),
 			)
+			providers["claude-docker"] = defaultAg
 		}
-		if claudeBin != "" {
-			if ag, err := agent.NewLocalClaudeCodeAgent(
-				artStore,
-				agent.WithLocalClaudeBinary(claudeBin),
-				agent.WithLocalClaudeModel(model),
-			); err == nil {
-				return ag
+	case "claude-cli":
+		defaultAg = providers["claude-cli"]
+	case "codex-cli":
+		defaultAg = providers["codex-cli"]
+	case "gemini-cli":
+		defaultAg = providers["gemini-cli"]
+	default:
+		for _, pref := range []string{"claude-docker", "claude-cli", "codex-cli", "gemini-cli"} {
+			if ag, ok := providers[pref]; ok {
+				defaultAg = ag
+				break
 			}
 		}
-		logger.Info("neither local claude CLI nor containerized agent configured; using offline StubAgent")
-		return agent.NewStubAgent(nil)
 	}
+	if defaultAg == nil {
+		logger.Info("no external coding agent configured; defaulting router to offline StubAgent")
+		defaultAg = providers["stub"]
+	}
+
+	return agent.NewRouterAgent(defaultAg, providers)
 }
 
 func runWorkspaceGC(ctx context.Context, gc *repo.GarbageCollector, logger *slog.Logger) {

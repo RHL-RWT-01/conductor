@@ -13,9 +13,15 @@ resource "random_password" "api_auth" {
   special = false
 }
 
+resource "random_password" "dashboard_session" {
+  length  = 48
+  special = false
+}
+
 locals {
-  postgres_password = var.postgres_password != "" ? var.postgres_password : random_password.postgres.result
-  api_auth_token    = var.api_auth_token != "" ? var.api_auth_token : random_password.api_auth.result
+  postgres_password        = var.postgres_password != "" ? var.postgres_password : random_password.postgres.result
+  api_auth_token           = var.api_auth_token != "" ? var.api_auth_token : random_password.api_auth.result
+  dashboard_session_secret = var.dashboard_session_secret != "" ? var.dashboard_session_secret : random_password.dashboard_session.result
 }
 
 # --- Isolated VPC & Static External IP ---
@@ -142,18 +148,26 @@ resource "google_compute_instance" "conductor" {
   }
 
   metadata_startup_script = templatefile("${path.module}/templates/startup.sh.tftpl", {
-    domain                 = var.domain
-    repo_url               = var.repo_url
-    repo_branch            = var.repo_branch
-    postgres_password      = local.postgres_password
-    api_auth_token         = local.api_auth_token
-    github_token           = var.github_token
-    anthropic_api_key      = var.anthropic_api_key
-    anthropic_model        = var.anthropic_model
-    anthropic_review_model = var.anthropic_review_model
-    worker_concurrency     = var.worker_concurrency
-    daily_budget_usd       = var.daily_budget_usd
-    notify_webhook_url     = var.notify_webhook_url
+    domain                     = var.domain
+    repo_url                   = var.repo_url
+    repo_branch                = var.repo_branch
+    postgres_password          = local.postgres_password
+    api_auth_token             = local.api_auth_token
+    github_token               = var.github_token
+    github_app_id              = var.github_app_id
+    github_app_installation_id = var.github_app_installation_id
+    github_app_private_key     = replace(var.github_app_private_key, "\n", "\\n")
+    anthropic_api_key          = var.anthropic_api_key
+    anthropic_model            = var.anthropic_model
+    anthropic_review_model     = var.anthropic_review_model
+    worker_concurrency         = var.worker_concurrency
+    daily_budget_usd           = var.daily_budget_usd
+    notify_webhook_url         = var.notify_webhook_url
+    github_oauth_client_id     = var.github_oauth_client_id
+    github_oauth_client_secret = var.github_oauth_client_secret
+    github_allowed_users       = var.github_allowed_users
+    dashboard_password         = var.dashboard_password
+    dashboard_session_secret   = local.dashboard_session_secret
   })
 
   depends_on = [google_project_service.compute]

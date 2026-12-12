@@ -25,6 +25,8 @@ type ParsedEvent struct {
 	EventType      string
 	RepoFullName   string
 	IssueNumber    int
+	PRNumber       int
+	HeadBranch     string
 	TaskID         string // populated for /factory approve|reject commands
 	Reviewer       string
 	Comment        string
@@ -165,9 +167,90 @@ func ParseGitHubEvent(eventName string, body []byte, filter domain.TriggerFilter
 			RecursionDepth: depth,
 		}, nil
 
+	case "pull_request_review":
+		if action != "submitted" {
+			return ParsedEvent{Action: ActionIgnore, EventType: "pull_request_review." + action, RepoFullName: repoFullName, IgnoreReason: "only submitted PR reviews are handled"}, nil
+		}
+		if isBotSender(raw) {
+			return ParsedEvent{Action: ActionIgnore, EventType: "pull_request_review.submitted", RepoFullName: repoFullName, IgnoreReason: "ignoring bot review to prevent recursion loops"}, nil
+		}
+		state := strings.ToLower(extractStringPath(raw, "review.state"))
+		reviewBody := strings.TrimSpace(extractStringPath(raw, "review.body"))
+		if state != "changes_requested" && (state != "commented" || reviewBody == "") {
+			return ParsedEvent{Action: ActionIgnore, EventType: "pull_request_review." + state, RepoFullName: repoFullName, IgnoreReason: "review does not request changes"}, nil
+		}
+		prNum := extractIntPath(raw, "pull_request.number")
+		headBranch := extractStringPath(raw, "pull_request.head.ref")
+		prTitle := extractStringPath(raw, "pull_request.title")
+		sender := extractStringPath(raw, "sender.login")
+		reviewID := extractStringPath(raw, "review.id")
+		if prNum <= 0 || headBranch == "" {
+			return ParsedEvent{Action: ActionIgnore, EventType: "pull_request_review", RepoFullName: repoFullName, IgnoreReason: "missing pull_request number or head branch"}, nil
+		}
+		return ParsedEvent{
+			Action:         ActionCreateTask,
+			EventType:      "pull_request_review." + state,
+			RepoFullName:   repoFullName,
+			PRNumber:       prNum,
+			HeadBranch:     headBranch,
+			Reviewer:       sender,
+			Title:          fmt.Sprintf("Address PR #%d review feedback: %s", prNum, prTitle),
+			Description:    fmt.Sprintf("Reviewer @%s submitted a `%s` review on PR #%d (`%s`):\n\n%s\n\nUpdate the existing PR branch to address all requested changes and pass offline verification.", sender, state, prNum, headBranch, reviewBody),
+			DedupeKey:      fmt.Sprintf("gh:pr-review:%d:%s", prNum, reviewID),
+			RecursionDepth: 1,
+		}, nil
+
+	case "pull_request_review_comment":
+		if action != "created" {
+			return ParsedEvent{Action: ActionIgnore, EventType: "pull_request_review_comment." + action, RepoFullName: repoFullName, IgnoreReason: "only created inline review comments are handled"}, nil
+		}
+		if isBotSender(raw) {
+			return ParsedEvent{Action: ActionIgnore, EventType: "pull_request_review_comment", RepoFullName: repoFullName, IgnoreReason: "ignoring bot review comment"}, nil
+		}
+		prNum := extractIntPath(raw, "pull_request.number")
+		headBranch := extractStringPath(raw, "pull_request.head.ref")
+		prTitle := extractStringPath(raw, "pull_request.title")
+		sender := extractStringPath(raw, "sender.login")
+		commentID := extractStringPath(raw, "comment.id")
+		commentBody := strings.TrimSpace(extractStringPath(raw, "comment.body"))
+		filePath := extractStringPath(raw, "comment.path")
+		diffHunk := extractStringPath(raw, "comment.diff_hunk")
+		if prNum <= 0 || headBranch == "" || commentBody == "" {
+			return ParsedEvent{Action: ActionIgnore, EventType: "pull_request_review_comment", RepoFullName: repoFullName, IgnoreReason: "missing PR metadata or comment body"}, nil
+		}
+		var desc strings.Builder
+		fmt.Fprintf(&desc, "Reviewer @%s left an inline review comment on PR #%d (`%s`)", sender, prNum, headBranch)
+		if filePath != "" {
+			fmt.Fprintf(&desc, " in `%s`", filePath)
+		}
+		fmt.Fprintf(&desc, ":\n\n%s\n", commentBody)
+		if diffHunk != "" {
+			fmt.Fprintf(&desc, "\nDiff context:\n```diff\n%s\n```\n", diffHunk)
+		}
+		desc.WriteString("\nApply the requested change on the existing PR branch and pass all verification checks.")
+
+		return ParsedEvent{
+			Action:         ActionCreateTask,
+			EventType:      "pull_request_review_comment.created",
+			RepoFullName:   repoFullName,
+			PRNumber:       prNum,
+			HeadBranch:     headBranch,
+			Reviewer:       sender,
+			Title:          fmt.Sprintf("Address PR #%d comment on %s (%s)", prNum, firstNonEmpty(filePath, "diff"), prTitle),
+			Description:    desc.String(),
+			DedupeKey:      fmt.Sprintf("gh:pr-comment:%d:%s", prNum, commentID),
+			RecursionDepth: 1,
+		}, nil
+
 	default:
 		return ParsedEvent{Action: ActionIgnore, EventType: eventName, RepoFullName: repoFullName, IgnoreReason: "unsupported GitHub event"}, nil
 	}
+}
+
+func isBotSender(raw map[string]any) bool {
+	senderType := strings.ToLower(extractStringPath(raw, "sender.type"))
+	login := strings.ToLower(extractStringPath(raw, "sender.login"))
+	return senderType == "bot" || strings.HasSuffix(login, "[bot]") || strings.Contains(login, "conductor")
 }
 
 // ParseSentryEvent normalizes Sentry issue alert webhooks into a canonical ParsedEvent.

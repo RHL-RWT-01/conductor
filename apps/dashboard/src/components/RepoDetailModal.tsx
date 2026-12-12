@@ -16,6 +16,10 @@ export function RepoDetailModal({ repo, onClose, onUpdated }: RepoDetailModalPro
   const [baseline, setBaseline] = useState<VerificationRun | null>(null);
   const [maxConcurrent, setMaxConcurrent] = useState(1);
   const [maxRepairs, setMaxRepairs] = useState(2);
+  const [agentProvider, setAgentProvider] = useState("");
+  const [agentModel, setAgentModel] = useState("");
+  const [plannerModel, setPlannerModel] = useState("");
+  const [reviewerModel, setReviewerModel] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -23,6 +27,10 @@ export function RepoDetailModal({ repo, onClose, onUpdated }: RepoDetailModalPro
     if (!repo) return;
     setMaxConcurrent(repo.max_concurrent_tasks || 1);
     setMaxRepairs(repo.default_max_repairs ?? 2);
+    setAgentProvider(repo.default_agent_provider || "");
+    setAgentModel(repo.default_agent_model || "");
+    setPlannerModel(repo.default_planner_model || "");
+    setReviewerModel(repo.default_reviewer_model || "");
     setError(null);
     setBaseline(null);
 
@@ -42,8 +50,12 @@ export function RepoDetailModal({ repo, onClose, onUpdated }: RepoDetailModalPro
       await factoryApi.updateRepoPolicy(repo.id, {
         max_concurrent_tasks: maxConcurrent,
         default_max_repairs: maxRepairs,
+        default_agent_provider: agentProvider.trim(),
+        default_agent_model: agentModel.trim(),
+        default_planner_model: plannerModel.trim(),
+        default_reviewer_model: reviewerModel.trim(),
       });
-      onUpdated(`Updated concurrency & repair policy for ${repo.full_name}.`);
+      onUpdated(`Updated policy & model routing for ${repo.full_name}.`);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update policy");
@@ -211,6 +223,71 @@ export function RepoDetailModal({ repo, onClose, onUpdated }: RepoDetailModalPro
                   value={maxRepairs}
                   onChange={(e) => setMaxRepairs(Number(e.target.value))}
                   className="w-full rounded-[2px] border border-[var(--color-border-strong)] bg-[var(--color-card)] px-3 py-2 font-mono text-sm text-[var(--color-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="policy-agent-provider"
+                  className="mb-1.5 block font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--color-muted-foreground)]"
+                >
+                  Default Agent Provider
+                </label>
+                <select
+                  id="policy-agent-provider"
+                  value={agentProvider}
+                  onChange={(e) => setAgentProvider(e.target.value)}
+                  className="w-full rounded-[2px] border border-[var(--color-border-strong)] bg-[var(--color-card)] px-3 py-2 font-mono text-xs text-[var(--color-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"
+                >
+                  <option value="">Auto (Worker Default)</option>
+                  <option value="claude-docker">Claude Code (Docker Sandbox)</option>
+                  <option value="claude-cli">Claude Code (Local CLI)</option>
+                  <option value="codex-cli">OpenAI Codex CLI</option>
+                  <option value="gemini-cli">Google Gemini CLI</option>
+                </select>
+              </div>
+              <div>
+                <label
+                  htmlFor="policy-agent-model"
+                  className="mb-1.5 block font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--color-muted-foreground)]"
+                >
+                  Default Agent Model Override
+                </label>
+                <input
+                  id="policy-agent-model"
+                  value={agentModel}
+                  onChange={(e) => setAgentModel(e.target.value)}
+                  placeholder="e.g. claude-sonnet-4-20250514, gpt-5-codex"
+                  className="w-full rounded-[2px] border border-[var(--color-border-strong)] bg-[var(--color-card)] px-3 py-2 font-mono text-xs text-[var(--color-foreground)] placeholder:text-[var(--color-muted-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="policy-planner-model"
+                  className="mb-1.5 block font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--color-muted-foreground)]"
+                >
+                  Planner Model Override
+                </label>
+                <input
+                  id="policy-planner-model"
+                  value={plannerModel}
+                  onChange={(e) => setPlannerModel(e.target.value)}
+                  placeholder="Optional (defaults to worker model)"
+                  className="w-full rounded-[2px] border border-[var(--color-border-strong)] bg-[var(--color-card)] px-3 py-2 font-mono text-xs text-[var(--color-foreground)] placeholder:text-[var(--color-muted-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="policy-reviewer-model"
+                  className="mb-1.5 block font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--color-muted-foreground)]"
+                >
+                  Reviewer Model Override
+                </label>
+                <input
+                  id="policy-reviewer-model"
+                  value={reviewerModel}
+                  onChange={(e) => setReviewerModel(e.target.value)}
+                  placeholder="Optional (defaults to review model)"
+                  className="w-full rounded-[2px] border border-[var(--color-border-strong)] bg-[var(--color-card)] px-3 py-2 font-mono text-xs text-[var(--color-foreground)] placeholder:text-[var(--color-muted-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"
                 />
               </div>
             </div>

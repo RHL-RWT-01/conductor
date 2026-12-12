@@ -35,6 +35,8 @@ type MemoryStore struct {
 	pullRequestByIK  map[string]string
 	triggerRules     map[string]domain.TriggerRule
 	triggerEvents    []domain.TriggerEvent
+	taskLogs         map[string][]domain.TaskLogEvent
+	nextLogSeq       int64
 }
 
 func NewMemoryStore() *MemoryStore {
@@ -59,6 +61,7 @@ func NewMemoryStore() *MemoryStore {
 		pullRequestByIK:  map[string]string{},
 		triggerRules:     map[string]domain.TriggerRule{},
 		triggerEvents:    []domain.TriggerEvent{},
+		taskLogs:         map[string][]domain.TaskLogEvent{},
 	}
 }
 

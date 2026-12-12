@@ -8,8 +8,10 @@ import {
   FolderGit2,
   FolderPlus,
   GitBranch,
+  GitPullRequest,
   Kanban,
   LayoutList,
+  LogOut,
   Menu,
   Moon,
   Pause,
@@ -78,6 +80,44 @@ function ControlPlaneShell() {
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   const [toast, setToast] = useState<{ kind: "ok" | "err"; message: string } | null>(null);
+  const [authEnabled, setAuthEnabled] = useState(false);
+  const [authUser, setAuthUser] = useState<{
+    login: string;
+    name?: string;
+    provider: string;
+  } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: {
+            auth_enabled?: boolean;
+            user?: { login: string; name?: string; provider: string } | null;
+          } | null,
+        ) => {
+          if (!active || !data) return;
+          setAuthEnabled(Boolean(data.auth_enabled));
+          setAuthUser(data.user ?? null);
+        },
+      )
+      .catch(() => {
+        // Ignore auth check failures in offline / static modes
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSignOut = async () => {
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } finally {
+      window.location.href = "/login";
+    }
+  };
 
   const showToast = useCallback((message: string, kind: "ok" | "err" = "ok") => {
     setToast({ kind, message });
@@ -380,7 +420,7 @@ function ControlPlaneShell() {
                 Conductor
               </div>
               <div className="font-mono text-[9px] uppercase tracking-[0.14em] text-[var(--color-muted-foreground)]">
-                CTRL PLANE · V1
+                CTRL PLANE · V2
               </div>
             </div>
           </div>
@@ -521,6 +561,22 @@ function ControlPlaneShell() {
             <span className="kbd-chip-dark">T</span> Theme
           </span>
         </div>
+
+        {authEnabled && authUser && (
+          <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/10 pt-2.5 font-mono text-[10px]">
+            <span className="truncate text-[var(--color-terminal-fg)]/85">
+              @{authUser.login}
+            </span>
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-[2px] border border-white/15 px-2 py-0.5 text-[9px] uppercase tracking-[0.08em] text-[var(--color-terminal-subtle)] transition-colors hover:border-white/35 hover:text-[var(--color-terminal-fg)]"
+            >
+              <LogOut aria-hidden={true} className="h-2.5 w-2.5" />
+              Sign Out
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -1185,6 +1241,7 @@ function ControlPlaneShell() {
         taskId={selectedTaskId}
         demoMode={demoMode}
         repoNameById={repoNameById}
+        currentUserLogin={authUser?.login}
         onClose={() => setSelectedTaskId(null)}
         onActionSuccess={(msg) => {
           showToast(msg);
@@ -1296,6 +1353,12 @@ function TaskTable({
                       AUTO
                     </span>
                   )}
+                  {t.pr_number ? (
+                    <span className="inline-flex items-center gap-0.5 rounded-[2px] border border-[var(--color-border-strong)] bg-[var(--color-card-elevated)] px-1.5 py-0.5 font-mono text-[9px] font-medium uppercase tracking-[0.06em] text-[var(--color-foreground)]">
+                      <GitPullRequest aria-hidden={true} className="h-2.5 w-2.5" />
+                      PR #{t.pr_number}
+                    </span>
+                  ) : null}
                   {t.priority >= 5 && (
                     <span className="rounded-[2px] border border-[var(--color-border-strong)] px-1.5 py-0.5 font-mono text-[9px] font-medium text-[var(--color-foreground)]">
                       P{t.priority}

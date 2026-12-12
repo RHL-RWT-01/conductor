@@ -151,8 +151,12 @@ func (a *LocalClaudeCodeAgent) run(
 			"--disallowedTools", "Bash(git push:*)",
 		)
 	}
-	if a.model != "" {
-		args = append(args, "--model", a.model)
+	model := a.model
+	if strings.TrimSpace(assignment.ModelOverride) != "" {
+		model = strings.TrimSpace(assignment.ModelOverride)
+	}
+	if model != "" {
+		args = append(args, "--model", model)
 	}
 
 	prompt := buildAgentPrompt(assignment, readOnly)
@@ -166,11 +170,15 @@ func (a *LocalClaudeCodeAgent) run(
 
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
-	cmd.Stdout = &limitedWriter{buf: &stdout, limit: maxLocalOutputBytes}
-	cmd.Stderr = &limitedWriter{buf: &stderr, limit: maxLocalOutputBytes}
+	outW := newLineStreamingWriter(&stdout, maxLocalOutputBytes, "agent", "stdout", assignment.LogSink)
+	errW := newLineStreamingWriter(&stderr, maxLocalOutputBytes, "agent", "stderr", assignment.LogSink)
+	cmd.Stdout = outW
+	cmd.Stderr = errW
 
 	start := time.Now()
 	runErr := cmd.Run()
+	outW.Flush()
+	errW.Flush()
 	durationMS := time.Since(start).Milliseconds()
 
 	exitCode := 0
@@ -193,7 +201,7 @@ func (a *LocalClaudeCodeAgent) run(
 
 	logURI := a.saveRawLog(ctx, assignment, execOut)
 
-	modelLabel := a.model
+	modelLabel := model
 	if modelLabel == "" {
 		modelLabel = "claude-cli-default"
 	}

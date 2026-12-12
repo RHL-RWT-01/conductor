@@ -124,3 +124,55 @@ variable "notify_webhook_url" {
   default     = ""
   sensitive   = true
 }
+
+variable "github_app_id" {
+  description = "Optional GitHub App ID (recommended over PAT; enables native PR Check Runs)."
+  type        = string
+  default     = ""
+}
+
+variable "github_app_installation_id" {
+  description = "Optional GitHub App Installation ID."
+  type        = string
+  default     = ""
+}
+
+variable "github_app_private_key" {
+  description = "Optional GitHub App RSA private key PEM (newlines are escaped automatically for .env.prod)."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "github_oauth_client_id" {
+  description = "Optional GitHub OAuth App Client ID for built-in Conductor Dashboard login."
+  type        = string
+  default     = ""
+}
+
+variable "github_oauth_client_secret" {
+  description = "Optional GitHub OAuth App Client Secret for built-in Conductor Dashboard login."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "github_allowed_users" {
+  description = "Comma-separated GitHub usernames permitted to sign in to the Conductor Dashboard."
+  type        = string
+  default     = ""
+}
+
+variable "dashboard_password" {
+  description = "Optional operator password protecting the Conductor Dashboard (can be used standalone or alongside GitHub OAuth)."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "dashboard_session_secret" {
+  description = "Signing secret for dashboard session cookies. Leave empty to auto-generate a 48-character random secret."
+  type        = string
+  default     = ""
+  sensitive   = true
+}

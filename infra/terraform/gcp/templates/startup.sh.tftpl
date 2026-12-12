@@ -58,6 +58,9 @@ POSTGRES_PASSWORD=${postgres_password}
 POSTGRES_DB=factory
 FACTORY_API_AUTH_TOKEN=${api_auth_token}
 GITHUB_TOKEN=${github_token}
+GITHUB_APP_ID=${github_app_id}
+GITHUB_APP_INSTALLATION_ID=${github_app_installation_id}
+GITHUB_APP_PRIVATE_KEY=${github_app_private_key}
 ANTHROPIC_API_KEY=${anthropic_api_key}
 ANTHROPIC_MODEL=${anthropic_model}
 ANTHROPIC_REVIEW_MODEL=${anthropic_review_model}
@@ -65,6 +68,11 @@ FACTORY_DATA_DIR=/var/lib/factory
 FACTORY_WORKER_CONCURRENCY=${worker_concurrency}
 FACTORY_DAILY_BUDGET_USD=${daily_budget_usd}
 FACTORY_NOTIFY_WEBHOOK_URL=${notify_webhook_url}
+GITHUB_OAUTH_CLIENT_ID=${github_oauth_client_id}
+GITHUB_OAUTH_CLIENT_SECRET=${github_oauth_client_secret}
+GITHUB_ALLOWED_USERS=${github_allowed_users}
+DASHBOARD_PASSWORD=${dashboard_password}
+DASHBOARD_SESSION_SECRET=${dashboard_session_secret}
 ENVEOF
 chmod 600 /opt/conductor/.env.prod
 umask 022

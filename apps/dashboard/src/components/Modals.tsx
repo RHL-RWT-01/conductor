@@ -166,6 +166,8 @@ export function CreateTaskModal({ open, repos, onClose, onCreated }: CreateTaskM
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState(0);
   const [autonomyMode, setAutonomyMode] = useState<AutonomyMode>("require_plan_approval");
+  const [agentProvider, setAgentProvider] = useState("");
+  const [agentModel, setAgentModel] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -198,6 +200,8 @@ export function CreateTaskModal({ open, repos, onClose, onCreated }: CreateTaskM
         description: description.trim() || undefined,
         priority,
         autonomy_mode: autonomyMode,
+        agent_provider: agentProvider || undefined,
+        agent_model: agentModel.trim() || undefined,
       });
       onCreated(
         autonomyMode === "auto_draft_pr"
@@ -210,6 +214,8 @@ export function CreateTaskModal({ open, repos, onClose, onCreated }: CreateTaskM
       setIssueNumber("");
       setPriority(0);
       setAutonomyMode("require_plan_approval");
+      setAgentProvider("");
+      setAgentModel("");
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create task");
@@ -412,6 +418,44 @@ export function CreateTaskModal({ open, repos, onClose, onCreated }: CreateTaskM
                   Auto PR
                 </button>
               </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="task-agent-provider"
+                className="mb-1.5 block font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--color-muted-foreground)]"
+              >
+                Agent Provider (Optional)
+              </label>
+              <select
+                id="task-agent-provider"
+                value={agentProvider}
+                onChange={(e) => setAgentProvider(e.target.value)}
+                className="w-full rounded-[2px] border border-[var(--color-border-strong)] bg-[var(--color-card)] px-3 py-2 font-mono text-xs text-[var(--color-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"
+              >
+                <option value="">Repo / Worker Default</option>
+                <option value="claude-docker">Claude Code (Docker)</option>
+                <option value="claude-cli">Claude Code (CLI)</option>
+                <option value="codex-cli">OpenAI Codex CLI</option>
+                <option value="gemini-cli">Google Gemini CLI</option>
+              </select>
+            </div>
+            <div>
+              <label
+                htmlFor="task-agent-model"
+                className="mb-1.5 block font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--color-muted-foreground)]"
+              >
+                Model Override (Optional)
+              </label>
+              <input
+                id="task-agent-model"
+                value={agentModel}
+                onChange={(e) => setAgentModel(e.target.value)}
+                placeholder="e.g. claude-sonnet-4-20250514"
+                className="w-full rounded-[2px] border border-[var(--color-border-strong)] bg-[var(--color-card)] px-3 py-2 font-mono text-xs text-[var(--color-foreground)] placeholder:text-[var(--color-muted-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"
+              />
             </div>
           </div>
 

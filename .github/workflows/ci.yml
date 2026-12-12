@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  go-backend:
+    name: Go Vet, Race Tests & Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Go Vet
+        run: go vet ./...
+
+      - name: Go Race Test Suite
+        run: go test -race -count=1 ./...
+
+      - name: Build Binaries
+        run: |
+          go build -o bin/factory ./cmd/factory
+          go build -o bin/factory-api ./cmd/factory-api
+          go build -o bin/factory-worker ./cmd/factory-worker
+
+  dashboard:
+    name: Dashboard Typecheck & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/dashboard
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/dashboard/package-lock.json
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: TypeScript Typecheck
+        run: npm run typecheck
+
+      - name: Production Build
+        run: npm run build
+
+  terraform:
+    name: Terraform Validate (AWS & GCP)
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        stack: [aws, gcp]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+
+      - name: Terraform Init & Validate (${{ matrix.stack }})
+        working-directory: infra/terraform/${{ matrix.stack }}
+        run: |
+          terraform init -backend=false
+          terraform validate

@@ -26,6 +26,10 @@ func (m *MemoryStore) UpdateRepositoryPolicy(
 	if policy.DefaultMaxRepairs >= 0 {
 		repo.DefaultMaxRepairs = policy.DefaultMaxRepairs
 	}
+	repo.DefaultAgentProvider = policy.DefaultAgentProvider
+	repo.DefaultAgentModel = policy.DefaultAgentModel
+	repo.DefaultPlannerModel = policy.DefaultPlannerModel
+	repo.DefaultReviewerModel = policy.DefaultReviewerModel
 	repo.UpdatedAt = time.Now().UTC()
 	m.repos[repoID] = repo
 	return repo, nil

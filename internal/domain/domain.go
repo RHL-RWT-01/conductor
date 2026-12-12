@@ -100,6 +100,8 @@ type Task struct {
 	RepositoryID      string       `json:"repository_id"`
 	IssueID           string       `json:"issue_id,omitempty"`
 	WorkflowRunID     string       `json:"workflow_run_id,omitempty"`
+	ParentTaskID      string       `json:"parent_task_id,omitempty"`
+	PRNumber          int          `json:"pr_number,omitempty"`
 	Title             string       `json:"title"`
 	Description       string       `json:"description"`
 	Status            TaskStatus   `json:"status"`
@@ -107,11 +109,26 @@ type Task struct {
 	OriginTriggerID   string       `json:"origin_trigger_id,omitempty"`
 	RecursionDepth    int          `json:"recursion_depth"`
 	BranchName        string       `json:"branch_name,omitempty"`
+	AgentProvider     string       `json:"agent_provider,omitempty"`
+	AgentModel        string       `json:"agent_model,omitempty"`
+	PlannerModel      string       `json:"planner_model,omitempty"`
+	ReviewerModel     string       `json:"reviewer_model,omitempty"`
 	Priority          int          `json:"priority"`
 	MaxRepairAttempts int          `json:"max_repair_attempts"`
 	RepairAttempts    int          `json:"repair_attempts"`
 	CreatedAt         time.Time    `json:"created_at"`
 	UpdatedAt         time.Time    `json:"updated_at"`
+}
+
+// TaskLogEvent represents a single durable, streamable execution log line for a task.
+type TaskLogEvent struct {
+	ID            int64     `json:"id"`
+	TaskID        string    `json:"task_id"`
+	WorkflowRunID string    `json:"workflow_run_id,omitempty"`
+	Stream        string    `json:"stream"` // workflow | agent | verify | review
+	Level         string    `json:"level"`  // info | warn | error | stdout | stderr
+	Message       string    `json:"message"`
+	CreatedAt     time.Time `json:"created_at"`
 }
 
 type ImplementationPlanRecord struct {
@@ -206,28 +223,36 @@ type RepoOverrideConfig struct {
 }
 
 type Repository struct {
-	ID                 string                 `json:"id"`
-	ProjectID          string                 `json:"project_id"`
-	Owner              string                 `json:"owner"`
-	Name               string                 `json:"name"`
-	FullName           string                 `json:"full_name"`
-	CloneURL           string                 `json:"clone_url"`
-	DefaultBranch      string                 `json:"default_branch"`
-	MirrorPath         string                 `json:"mirror_path"`
-	OnboardingStatus   OnboardingStatus       `json:"onboarding_status"`
-	BaselineStatus     BaselineStatus         `json:"baseline_status"`
-	MaxConcurrentTasks int                    `json:"max_concurrent_tasks"`
-	DefaultMaxRepairs  int                    `json:"default_max_repairs"`
-	Profile            *contracts.RepoProfile `json:"profile,omitempty"`
-	OverrideConfig     *RepoOverrideConfig    `json:"override_config,omitempty"`
-	LastOnboardedAt    *time.Time             `json:"last_onboarded_at,omitempty"`
-	CreatedAt          time.Time              `json:"created_at"`
-	UpdatedAt          time.Time              `json:"updated_at"`
+	ID                   string                 `json:"id"`
+	ProjectID            string                 `json:"project_id"`
+	Owner                string                 `json:"owner"`
+	Name                 string                 `json:"name"`
+	FullName             string                 `json:"full_name"`
+	CloneURL             string                 `json:"clone_url"`
+	DefaultBranch        string                 `json:"default_branch"`
+	MirrorPath           string                 `json:"mirror_path"`
+	OnboardingStatus     OnboardingStatus       `json:"onboarding_status"`
+	BaselineStatus       BaselineStatus         `json:"baseline_status"`
+	MaxConcurrentTasks   int                    `json:"max_concurrent_tasks"`
+	DefaultMaxRepairs    int                    `json:"default_max_repairs"`
+	DefaultAgentProvider string                 `json:"default_agent_provider,omitempty"`
+	DefaultAgentModel    string                 `json:"default_agent_model,omitempty"`
+	DefaultPlannerModel  string                 `json:"default_planner_model,omitempty"`
+	DefaultReviewerModel string                 `json:"default_reviewer_model,omitempty"`
+	Profile              *contracts.RepoProfile `json:"profile,omitempty"`
+	OverrideConfig       *RepoOverrideConfig    `json:"override_config,omitempty"`
+	LastOnboardedAt      *time.Time             `json:"last_onboarded_at,omitempty"`
+	CreatedAt            time.Time              `json:"created_at"`
+	UpdatedAt            time.Time              `json:"updated_at"`
 }
 
 type RepoPolicy struct {
-	MaxConcurrentTasks int `json:"max_concurrent_tasks"`
-	DefaultMaxRepairs  int `json:"default_max_repairs"`
+	MaxConcurrentTasks   int    `json:"max_concurrent_tasks"`
+	DefaultMaxRepairs    int    `json:"default_max_repairs"`
+	DefaultAgentProvider string `json:"default_agent_provider,omitempty"`
+	DefaultAgentModel    string `json:"default_agent_model,omitempty"`
+	DefaultPlannerModel  string `json:"default_planner_model,omitempty"`
+	DefaultReviewerModel string `json:"default_reviewer_model,omitempty"`
 }
 
 // FactoryMetrics captures Section 14 reliability, quality, speed, and cost indicators.

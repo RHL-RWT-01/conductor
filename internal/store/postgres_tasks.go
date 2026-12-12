@@ -88,19 +88,28 @@ func (p *PostgresStore) CreateTask(ctx context.Context, task domain.Task) (domai
 
 	row := p.pool.QueryRow(ctx, `
 		INSERT INTO tasks (
-			id, repository_id, issue_id, workflow_run_id, title, description,
-			status, autonomy_mode, origin_trigger_id, recursion_depth,
-			branch_name, priority, max_repair_attempts, repair_attempts
+			id, repository_id, issue_id, workflow_run_id, parent_task_id, pr_number,
+			title, description, status, autonomy_mode, origin_trigger_id, recursion_depth,
+			branch_name, agent_provider, agent_model, planner_model, reviewer_model,
+			priority, max_repair_attempts, repair_attempts
 		)
-		VALUES ($1, $2, NULLIF($3, ''), NULLIF($4, ''), $5, $6, $7, $8, NULLIF($9, ''), $10, $11, $12, $13, $14)
-		RETURNING id, repository_id, issue_id, workflow_run_id, title, description,
-			status, autonomy_mode, origin_trigger_id, recursion_depth,
-			branch_name, priority, max_repair_attempts, repair_attempts, created_at, updated_at
+		VALUES (
+			$1, $2, NULLIF($3, ''), NULLIF($4, ''), NULLIF($5, ''), $6,
+			$7, $8, $9, $10, NULLIF($11, ''), $12,
+			$13, $14, $15, $16, $17,
+			$18, $19, $20
+		)
+		RETURNING id, repository_id, issue_id, workflow_run_id, parent_task_id, pr_number,
+			title, description, status, autonomy_mode, origin_trigger_id, recursion_depth,
+			branch_name, agent_provider, agent_model, planner_model, reviewer_model,
+			priority, max_repair_attempts, repair_attempts, created_at, updated_at
 	`,
 		task.ID,
 		task.RepositoryID,
 		task.IssueID,
 		task.WorkflowRunID,
+		task.ParentTaskID,
+		task.PRNumber,
 		task.Title,
 		task.Description,
 		string(task.Status),
@@ -108,6 +117,10 @@ func (p *PostgresStore) CreateTask(ctx context.Context, task domain.Task) (domai
 		task.OriginTriggerID,
 		task.RecursionDepth,
 		task.BranchName,
+		task.AgentProvider,
+		task.AgentModel,
+		task.PlannerModel,
+		task.ReviewerModel,
 		task.Priority,
 		task.MaxRepairAttempts,
 		task.RepairAttempts,
@@ -117,9 +130,10 @@ func (p *PostgresStore) CreateTask(ctx context.Context, task domain.Task) (domai
 
 func (p *PostgresStore) GetTask(ctx context.Context, id string) (domain.Task, error) {
 	row := p.pool.QueryRow(ctx, `
-		SELECT id, repository_id, issue_id, workflow_run_id, title, description,
-			status, autonomy_mode, origin_trigger_id, recursion_depth,
-			branch_name, priority, max_repair_attempts, repair_attempts, created_at, updated_at
+		SELECT id, repository_id, issue_id, workflow_run_id, parent_task_id, pr_number,
+			title, description, status, autonomy_mode, origin_trigger_id, recursion_depth,
+			branch_name, agent_provider, agent_model, planner_model, reviewer_model,
+			priority, max_repair_attempts, repair_attempts, created_at, updated_at
 		FROM tasks
 		WHERE id = $1
 	`, id)
@@ -133,9 +147,10 @@ func (p *PostgresStore) ListTasks(ctx context.Context, filter TaskFilter) ([]dom
 	}
 
 	rows, err := p.pool.Query(ctx, `
-		SELECT id, repository_id, issue_id, workflow_run_id, title, description,
-			status, autonomy_mode, origin_trigger_id, recursion_depth,
-			branch_name, priority, max_repair_attempts, repair_attempts, created_at, updated_at
+		SELECT id, repository_id, issue_id, workflow_run_id, parent_task_id, pr_number,
+			title, description, status, autonomy_mode, origin_trigger_id, recursion_depth,
+			branch_name, agent_provider, agent_model, planner_model, reviewer_model,
+			priority, max_repair_attempts, repair_attempts, created_at, updated_at
 		FROM tasks
 		WHERE ($1 = '' OR repository_id = $1)
 		  AND ($2 = '' OR status = $2)
@@ -188,9 +203,10 @@ func (p *PostgresStore) UpdateTaskStatus(
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	current, err := scanTask(tx.QueryRow(ctx, `
-		SELECT id, repository_id, issue_id, workflow_run_id, title, description,
-			status, autonomy_mode, origin_trigger_id, recursion_depth,
-			branch_name, priority, max_repair_attempts, repair_attempts, created_at, updated_at
+		SELECT id, repository_id, issue_id, workflow_run_id, parent_task_id, pr_number,
+			title, description, status, autonomy_mode, origin_trigger_id, recursion_depth,
+			branch_name, agent_provider, agent_model, planner_model, reviewer_model,
+			priority, max_repair_attempts, repair_attempts, created_at, updated_at
 		FROM tasks
 		WHERE id = $1
 		FOR UPDATE
@@ -210,9 +226,10 @@ func (p *PostgresStore) UpdateTaskStatus(
 		UPDATE tasks
 		SET status = $2, updated_at = NOW()
 		WHERE id = $1
-		RETURNING id, repository_id, issue_id, workflow_run_id, title, description,
-			status, autonomy_mode, origin_trigger_id, recursion_depth,
-			branch_name, priority, max_repair_attempts, repair_attempts, created_at, updated_at
+		RETURNING id, repository_id, issue_id, workflow_run_id, parent_task_id, pr_number,
+			title, description, status, autonomy_mode, origin_trigger_id, recursion_depth,
+			branch_name, agent_provider, agent_model, planner_model, reviewer_model,
+			priority, max_repair_attempts, repair_attempts, created_at, updated_at
 	`, taskID, string(next)))
 	if err != nil {
 		return domain.Task{}, err
@@ -330,6 +347,7 @@ func scanTask(row rowScanner) (domain.Task, error) {
 	var task domain.Task
 	var issueID *string
 	var workflowRunID *string
+	var parentTaskID *string
 	var originTriggerID *string
 	var statusStr string
 	var autonomyStr string
@@ -339,6 +357,8 @@ func scanTask(row rowScanner) (domain.Task, error) {
 		&task.RepositoryID,
 		&issueID,
 		&workflowRunID,
+		&parentTaskID,
+		&task.PRNumber,
 		&task.Title,
 		&task.Description,
 		&statusStr,
@@ -346,6 +366,10 @@ func scanTask(row rowScanner) (domain.Task, error) {
 		&originTriggerID,
 		&task.RecursionDepth,
 		&task.BranchName,
+		&task.AgentProvider,
+		&task.AgentModel,
+		&task.PlannerModel,
+		&task.ReviewerModel,
 		&task.Priority,
 		&task.MaxRepairAttempts,
 		&task.RepairAttempts,
@@ -363,6 +387,9 @@ func scanTask(row rowScanner) (domain.Task, error) {
 	}
 	if workflowRunID != nil {
 		task.WorkflowRunID = *workflowRunID
+	}
+	if parentTaskID != nil {
+		task.ParentTaskID = *parentTaskID
 	}
 	if originTriggerID != nil {
 		task.OriginTriggerID = *originTriggerID

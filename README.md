@@ -3,7 +3,8 @@
 [![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white)](go.mod)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)](docker-compose.yml)
 [![Docker](https://img.shields.io/badge/Sandbox-Docker-2496ED?logo=docker&logoColor=white)](sandbox-images)
-[![Status](https://img.shields.io/badge/Status-Cloud%20%26%20Autonomous%20Ready-141413)](#roadmap)
+[![CI](https://img.shields.io/badge/CI-GitHub%20Actions-141413?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
+[![Status](https://img.shields.io/badge/Status-Conductor%20v2-141413)](#roadmap)
 
 **An autonomous AI software engineering control plane for existing repositories—from GitHub issue, webhook, or scheduled intake through structured planning, isolated Docker implementation, offline verification, independent review, and Draft PR delivery.**
 
@@ -119,35 +120,37 @@ Instead of introducing an external workflow cluster or message broker, durabilit
 
 ```text
 engineering-factory/
+├── .github/workflows/
+│   └── ci.yml                 # Self-hosting CI (Go vet/race tests, Dashboard build, Terraform validate)
 ├── apps/
-│   └── dashboard/             # Separately deployable Next.js 15 + TypeScript + Tailwind control-plane UI
+│   └── dashboard/             # Separately deployable Next.js 15 + TypeScript + Tailwind control-plane UI (SSE logs + GitHub OAuth / password gate)
 ├── cmd/
 │   ├── factory/               # Local CLI (repo onboard/inspect/detect, workflow list/inspect/cancel)
-│   ├── factory-api/           # HTTP control-plane JSON API server (with CORS)
+│   ├── factory-api/           # HTTP control-plane JSON + SSE API server (with CORS)
 │   └── factory-worker/        # Durable workflow worker polling PostgreSQL
 ├── deploy/
-│   └── Caddyfile              # Automatic HTTPS reverse proxy (dashboard, API, signed webhooks)
+│   └── Caddyfile              # Automatic HTTPS reverse proxy (dashboard, SSE streaming, API, signed webhooks)
 ├── design-system/
 │   └── engineering-factory/   # Persisted UI/UX design system tokens (MASTER.md)
 ├── internal/
-│   ├── agent/                 # Provider-neutral Agent interface, Claude Code & stub adapters
-│   ├── api/                   # HTTP JSON handlers, Bearer auth middleware, triggers & CORS
+│   ├── agent/                 # Provider-neutral Agent interface, RouterAgent, Claude (Docker/CLI), Codex CLI, Gemini CLI & stub adapters
+│   ├── api/                   # HTTP JSON & SSE handlers, Bearer auth middleware, triggers & CORS
 │   ├── artifacts/             # ArtifactStore interface + path-safe local filesystem store
 │   ├── contracts/             # Versioned v1 JSON contracts, validators, provider interfaces
-│   ├── domain/                # Core entities, trigger rules/events, Task state machine, metrics
+│   ├── domain/                # Core entities, trigger rules/events, TaskLogEvent, Task state machine, metrics
 │   ├── engine/                # Custom PostgreSQL-backed durable workflow engine
-│   ├── github/                # GitHub REST client (PAT / gh CLI token, swappable to GitHub App)
+│   ├── github/                # GitHub REST client (GitHub App RS256 installation tokens + PAT + native Check Runs & PR comments)
 │   ├── notify/                # Out-of-band Slack, Discord, and generic webhook notifications
 │   ├── planning/              # Provider-neutral Planner interface, Anthropic API, Claude CLI & heuristic
 │   ├── proxy/                 # Host-side Anthropic egress proxy (injects API key outside containers)
-│   ├── repo/                  # Bare-mirror sync, standalone clones, stack detector, context gatherer, git ops, GC
+│   ├── repo/                  # Bare-mirror sync, standalone clones, existing-branch checkout, stack detector, git ops, GC
 │   ├── review/                # Fresh read-only independent Reviewer (Anthropic API, Claude CLI & heuristic)
 │   ├── sandbox/               # Hardened two-phase Docker runner
 │   ├── store/                 # PostgreSQL (pgxpool + embedded migrations) & in-memory stores
-│   ├── triggers/              # HMAC-SHA256 webhook parsers (GitHub/Sentry/Custom), dedupe, circuit breakers & scheduler
+│   ├── triggers/              # HMAC-SHA256 webhook parsers (GitHub issues/CI/PR reviews, Sentry, Custom), dedupe, circuit breakers & scheduler
 │   ├── verify/                # Baseline & post-change structured verification runner
 │   └── workflow/              # Durable onboarding and Stages 2-5 task pipeline workflows
-├── migrations/                # Embedded SQL schema migrations (001-005)
+├── migrations/                # Embedded SQL schema migrations (001-006)
 ├── sandbox-images/            # Non-root Dockerfiles for Go, Node.js/TS, Python, and Claude Code agent
 ├── docs/
 │   ├── adr/001-mvp-architecture.md
@@ -269,11 +272,14 @@ make sandbox-images
 docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
 ```
 
-Key autonomous capabilities built in:
-- **Configurable Trigger Rules (UI & API):** Create webhook rules for **GitHub** (`issues.labeled`, `workflow_run.failed`, and bi-directional `/factory fix`, `/factory approve <task-id>`, `/factory reject <task-id>` comments), **Sentry** production exceptions, **Custom JSON** dot-path webhooks from any external system, or **Recurring Schedules**.
-- **Per-Rule & Per-Task Autonomy Modes:** Choose between `require_plan_approval` (safe default with Slack/Discord notification & chat/dashboard approval) or `auto_draft_pr` (hands-free end-to-end execution up to Draft PR — never auto-merges).
+Key autonomous & v2 capabilities built in:
+- **Configurable Trigger Rules (UI & API):** Create webhook rules for **GitHub** (`issues.labeled`, `workflow_run.failed`, `pull_request_review` / `pull_request_review_comment`, and bi-directional `/factory fix`, `/factory approve <task-id>`, `/factory reject <task-id>` comments), **Sentry** production exceptions, **Custom JSON** dot-path webhooks from any external system, or **Recurring Schedules**.
+- **PR Review-Comment Feedback Loop:** Leaving a review (`changes_requested`) or inline PR review comment on a Conductor-authored Draft PR automatically checks out the existing PR branch, applies the requested changes, re-verifies offline, pushes a follow-up commit, and posts a summary comment—with bot-loop and `max_recursion_depth` protection.
+- **Live Streaming Execution Logs (SSE):** Watch workflow stages, coding-agent stdout/stderr, offline verification checks, and independent review stream line-by-line into the dashboard's **Live Logs** terminal (`GET /api/v1/tasks/{id}/logs/stream`).
+- **GitHub App Auth & Native PR Check Runs:** Configure `GITHUB_APP_ID`, `GITHUB_APP_INSTALLATION_ID`, and `GITHUB_APP_PRIVATE_KEY` for pure-stdlib RS256 short-lived installation tokens and native `Conductor Verification` GitHub Check Runs attached directly to every PR commit.
+- **Multi-Agent & Multi-Model Routing:** Route tasks per repository or per task across `claude-docker`, `claude-cli`, `codex-cli` (OpenAI Codex CLI), and `gemini-cli` (Google Gemini CLI) with independent agent, planner, and reviewer model overrides.
+- **Built-in Dashboard Authentication:** Protect public cloud deployments with **GitHub OAuth** (`GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`, `GITHUB_ALLOWED_USERS`) and/or an operator **Password Gate** (`DASHBOARD_PASSWORD`) using HttpOnly HMAC-SHA256 sessions, while keeping local dev zero-config and open.
 - **Hard Safety Circuit Breakers:** Per-rule HMAC-SHA256 webhook verification, cooldown deduplication windows, `max_recursion_depth` loop prevention, and a UTC daily USD spend cap (`FACTORY_DAILY_BUDGET_USD`).
-- **Zero-Exposure Dashboard Auth:** When `FACTORY_API_AUTH_TOKEN` is set, the Next.js server-side proxy (`/api/factory/*`) injects `Authorization: Bearer ...` automatically without leaking secrets to browser JS.
 
 See [docs/terraform-deployment.md](docs/terraform-deployment.md) for one-command **AWS** & **GCP** Terraform provisioning (`infra/terraform/aws` and `infra/terraform/gcp`), or [docs/cloud-deployment.md](docs/cloud-deployment.md) for manual VPS setup.
 
@@ -307,18 +313,20 @@ All endpoints speak JSON on `FACTORY_ADDR` (default `:8080`).
 | `POST` | `/api/v1/repos/onboard` | Enqueue a durable repository onboarding workflow (`{"repo": "owner/name", "skip_baseline": false}`) |
 | `GET` | `/api/v1/repos` | List onboarded repositories |
 | `GET` | `/api/v1/repos/{id}` | Fetch repository metadata and `repo_profile/v1` |
-| `PATCH` | `/api/v1/repos/{id}/policy` | Update per-repository `max_concurrent_tasks` and `default_max_repairs` |
+| `PATCH` | `/api/v1/repos/{id}/policy` | Update per-repository concurrency, max repairs, and default agent/model routing |
 | `GET` | `/api/v1/repos/by-slug?slug=owner/name` | Lookup repository by `owner/name` |
 | `GET` | `/api/v1/repos/{id}/baseline` | Fetch latest baseline `verification_report/v1` |
 | `GET` | `/api/v1/workflows` | List recent workflow runs |
 | `GET` | `/api/v1/workflows/{id}` | Inspect a workflow run and all recorded `workflow_steps` |
 | `POST` | `/api/v1/workflows/{id}/cancel` | Request cancellation of a pending, running, or waiting workflow |
 | `POST` | `/api/v1/workflows/{id}/signals` | Deliver a durable signal (`{"name": "...", "payload": {...}}`) to wake a waiting workflow |
-| `POST` | `/api/v1/tasks` | Submit a GitHub issue (`issue_number`) or manual task (`title`/`description`, optional `priority`) |
+| `POST` | `/api/v1/tasks` | Submit a GitHub issue, PR follow-up (`pr_number`/`branch_name`), or manual task with optional provider/model overrides |
 | `GET` | `/api/v1/tasks` | List tasks (optional `?repository_id=...&status=...`) |
 | `GET` | `/api/v1/tasks/{id}` | Inspect a task along with its latest plan, review, PR, and workflow run |
 | `GET` | `/api/v1/tasks/{id}/plan` | Fetch the latest machine-readable `implementation_plan/v1` record |
 | `GET` | `/api/v1/tasks/{id}/runs` | List all `agent_runs` and `verification_runs` for a task |
+| `GET` | `/api/v1/tasks/{id}/logs` | Fetch persisted execution log events (optional `?after_id=...&limit=...`) |
+| `GET` | `/api/v1/tasks/{id}/logs/stream` | Live Server-Sent Events (`text/event-stream`) stream of task execution logs |
 | `GET` | `/api/v1/tasks/{id}/review` | Fetch the independent `review_report/v1` for a task |
 | `GET` | `/api/v1/tasks/{id}/pr` | Fetch the created Draft PR record for a task |
 | `POST` | `/api/v1/tasks/{id}/approve` | Approve a pending plan and wake the paused workflow |
@@ -348,12 +356,15 @@ All endpoints speak JSON on `FACTORY_ADDR` (default `:8080`).
 | `FACTORY_DATA_DIR` | `./data` | `factory-worker` | Local root for bare mirrors, task workspaces, and raw log artifacts |
 | `FACTORY_API_URL` | `http://localhost:8080` | `factory` CLI | Control-plane API base URL |
 | `GITHUB_TOKEN` / `GH_TOKEN` | Falls back to `gh auth token` | `factory-worker` | GitHub REST API and HTTPS clone authentication |
+| `GITHUB_APP_ID` / `GITHUB_APP_INSTALLATION_ID` / `GITHUB_APP_PRIVATE_KEY` | *(optional)* | `factory-worker` | GitHub App RS256 short-lived installation token auth (enables native PR Check Runs) |
+| `GITHUB_OAUTH_CLIENT_ID` / `GITHUB_OAUTH_CLIENT_SECRET` / `GITHUB_ALLOWED_USERS` | *(optional)* | `apps/dashboard` | Built-in GitHub OAuth login & username allowlist for the Conductor Dashboard |
+| `DASHBOARD_PASSWORD` / `DASHBOARD_SESSION_SECRET` | *(optional)* | `apps/dashboard` | Built-in operator password gate & HMAC-SHA256 cookie signing secret |
 | `ANTHROPIC_API_KEY` | *(optional if using local `claude` CLI)* | `factory-worker` | Anthropic API key for Messages API planner/reviewer and host egress proxy |
-| `CLAUDE_BIN` | *(auto-discovered from PATH / `~/.local/bin/claude`)* | `factory-worker` | Explicit path to your installed Claude Code CLI binary |
+| `CLAUDE_BIN` / `CODEX_BIN` / `GEMINI_BIN` | *(auto-discovered from PATH)* | `factory-worker` | Explicit paths to local Claude Code, OpenAI Codex, or Google Gemini CLI binaries |
 | `CLAUDE_MODEL` / `ANTHROPIC_MODEL` | *(CLI default / `claude-sonnet-4-20250514`)* | `factory-worker` | Model override for Claude Code CLI or Anthropic API |
 | `ANTHROPIC_REVIEW_MODEL` | *(defaults to `CLAUDE_MODEL`)* | `factory-worker` | Optional separate model for fresh read-only independent review |
 | `FACTORY_PLANNER` | `auto` (`anthropic` -> `claude-cli` -> `heuristic`) | `factory-worker` | Force `claude-cli`, `anthropic`, or `heuristic` |
-| `FACTORY_AGENT` | `auto` (`claude-docker` -> `claude-cli` -> `stub`) | `factory-worker` | Force `claude-cli`, `claude-docker`, or `stub` |
+| `FACTORY_AGENT` | `auto` (`claude-docker` -> `claude-cli` -> `codex-cli` -> `gemini-cli` -> `stub`) | `factory-worker` | Default coding agent provider (overridable per repo or per task) |
 | `FACTORY_REVIEWER` | `auto` (`anthropic` -> `claude-cli` -> `heuristic`) | `factory-worker` | Force `claude-cli`, `anthropic`, or `heuristic` |
 | `FACTORY_WORKER_CONCURRENCY` | `1` | `factory-worker` | Global concurrent workflow slots on this worker |
 | `FACTORY_PROXY_ADDR` | `127.0.0.1:0` | `factory-worker` | Host bind address for the Anthropic egress proxy |
@@ -370,6 +381,7 @@ All endpoints speak JSON on `FACTORY_ADDR` (default `:8080`).
 - [x] **Stage 5 — Independent Review & Draft PR Delivery:** Fresh read-only diff reviewer (`AnthropicReviewer` + `HeuristicReviewer`), review block gating, host-side branch push, evidence-backed Draft GitHub PR creation, and `/api/v1/tasks/{id}/{runs,review,pr}` API + CLI.
 - [x] **Stage 6 — Parallel Engineering & Operational Controls:** Priority & per-repo concurrency fairness in `FOR UPDATE SKIP LOCKED` claiming, `PATCH /api/v1/repos/{id}/policy`, periodic workspace GC sweeper, Section 14 reliability/cost metrics (`/api/v1/metrics`), and a separately deployable Next.js 15 + TypeScript operational dashboard (`apps/dashboard`, with standalone `Dockerfile`).
 - [x] **Cloud & Autonomous Mode:** 24/7 `docker-compose.prod.yml` stack with Caddy auto-TLS, Bearer API auth, containerized Claude Code agent (`sandbox-images/agent/Dockerfile`), HMAC-SHA256 webhook engine (GitHub issues/CI/`/factory` commands, Sentry, Custom JSON dot-paths), recurring interval scheduler, cooldown deduplication, recursion & daily USD budget circuit breakers, Slack/Discord notifications, and Dashboard Triggers & Autonomy control panel.
+- [x] **Conductor v2 — End-to-End Autonomy & Operations:** Self-hosting GitHub Actions CI (`.github/workflows/ci.yml`), recursive PR review-comment auto-responder (checks out existing PR branch, pushes follow-up commits & comments with bot-loop guard), live SSE execution log streaming (`task_log_events` + Dashboard Live Logs terminal), pure-stdlib GitHub App RS256 authentication + native PR Check Runs, multi-agent/multi-model routing (`claude-docker`, `claude-cli`, `codex-cli`, `gemini-cli`), and built-in Dashboard GitHub OAuth + Password login with reviewer attribution.
 
 ---
 

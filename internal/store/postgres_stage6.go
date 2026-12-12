@@ -18,12 +18,25 @@ func (p *PostgresStore) UpdateRepositoryPolicy(
 		SET
 			max_concurrent_tasks = CASE WHEN $2 > 0 THEN $2 ELSE max_concurrent_tasks END,
 			default_max_repairs = CASE WHEN $3 >= 0 THEN $3 ELSE default_max_repairs END,
+			default_agent_provider = $4,
+			default_agent_model = $5,
+			default_planner_model = $6,
+			default_reviewer_model = $7,
 			updated_at = NOW()
 		WHERE id = $1
 		RETURNING id, project_id, owner, name, full_name, clone_url, default_branch,
 			mirror_path, onboarding_status, baseline_status, max_concurrent_tasks, default_max_repairs,
+			default_agent_provider, default_agent_model, default_planner_model, default_reviewer_model,
 			profile_json, override_config_json, last_onboarded_at, created_at, updated_at
-	`, repoID, policy.MaxConcurrentTasks, policy.DefaultMaxRepairs)
+	`,
+		repoID,
+		policy.MaxConcurrentTasks,
+		policy.DefaultMaxRepairs,
+		policy.DefaultAgentProvider,
+		policy.DefaultAgentModel,
+		policy.DefaultPlannerModel,
+		policy.DefaultReviewerModel,
+	)
 	return scanRepository(row)
 }
 

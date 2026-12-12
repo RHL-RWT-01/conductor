@@ -1,12 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Activity,
   AlertTriangle,
+  ArrowDownToLine,
   Check,
   CheckCircle2,
   Clipboard,
   Code2,
+  Cpu,
   ExternalLink,
   FileCode2,
   GitBranch,
@@ -25,6 +28,7 @@ import {
 } from "@/lib/api";
 import {
   getDemoTaskDetail,
+  getDemoTaskLogs,
   getDemoTaskRuns,
   getDemoWorkflowDetail,
 } from "@/lib/demoData";
@@ -32,13 +36,15 @@ import type {
   DiffStats,
   Task,
   TaskDetailResponse,
+  TaskLogEvent,
   TaskRunsResponse,
   WorkflowDetailResponse,
 } from "@/lib/types";
 import { PipelineStepper } from "./PipelineStepper";
 import { StatusBadge } from "./StatusBadge";
 
-type DrawerTab = "plan" | "verify" | "review" | "workflow" | "raw";
+type DrawerTab = "plan" | "logs" | "verify" | "review" | "workflow" | "raw";
+type LogStreamStatus = "idle" | "connecting" | "streaming" | "complete" | "error";
 
 const ACTIVE_TASK_STATUSES = new Set<Task["status"]>([
   "queued",
@@ -54,6 +60,7 @@ interface TaskDetailDrawerProps {
   taskId: string | null;
   demoMode: boolean;
   repoNameById: Record<string, string>;
+  currentUserLogin?: string;
   onClose: () => void;
   onActionSuccess: (message: string) => void;
   onOptimisticStatus?: (taskId: string, status: Task["status"]) => void;
@@ -89,10 +96,17 @@ function stepDurationLabel(startedAt?: string, completedAt?: string): string {
   return formatDurationMS(ms);
 }
 
+function formatLogTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "--:--:--";
+  return d.toISOString().slice(11, 19);
+}
+
 export function TaskDetailDrawer({
   taskId,
   demoMode,
   repoNameById,
+  currentUserLogin,
   onClose,
   onActionSuccess,
   onOptimisticStatus,
@@ -105,10 +119,22 @@ export function TaskDetailDrawer({
   const [runs, setRuns] = useState<TaskRunsResponse | null>(null);
   const [workflowDetail, setWorkflowDetail] = useState<WorkflowDetailResponse | null>(null);
 
-  const [reviewer, setReviewer] = useState("engineering-lead");
+  const [logs, setLogs] = useState<TaskLogEvent[]>([]);
+  const [logStatus, setLogStatus] = useState<LogStreamStatus>("idle");
+  const [logStreamFilter, setLogStreamFilter] = useState<string>("all");
+  const [autoScrollLogs, setAutoScrollLogs] = useState(true);
+  const logsEndRef = useRef<HTMLDivElement | null>(null);
+
+  const [reviewer, setReviewer] = useState(currentUserLogin || "engineering-lead");
   const [comment, setComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (currentUserLogin) {
+      setReviewer(currentUserLogin);
+    }
+  }, [currentUserLogin]);
 
   const loadAll = useCallback(
     async (silent = false) => {
@@ -156,8 +182,87 @@ export function TaskDetailDrawer({
     setTab("plan");
     setComment("");
     setDetail(null);
+    setLogs([]);
+    setLogStreamFilter("all");
     void loadAll(false);
   }, [taskId, loadAll]);
+
+  // Live SSE execution log streaming (or instant demo snapshot)
+  useEffect(() => {
+    if (!taskId) return;
+    if (demoMode) {
+      setLogs(getDemoTaskLogs(taskId));
+      setLogStatus("complete");
+      return;
+    }
+
+    let closed = false;
+    setLogStatus("connecting");
+    const source = new EventSource(factoryApi.taskLogsStreamURL(taskId));
+
+    source.onopen = () => {
+      if (!closed) setLogStatus("streaming");
+    };
+
+    const onLogEvent = (event: Event) => {
+      if (closed) return;
+      const msgEvent = event as MessageEvent<string>;
+      try {
+        const parsed = JSON.parse(msgEvent.data) as TaskLogEvent;
+        setLogStatus("streaming");
+        setLogs((prev) => {
+          if (prev.some((item) => item.id === parsed.id)) return prev;
+          return [...prev, parsed];
+        });
+      } catch {
+        // Ignore malformed frame
+      }
+    };
+
+    const onDoneEvent = () => {
+      if (closed) return;
+      setLogStatus("complete");
+      source.close();
+    };
+
+    source.addEventListener("log", onLogEvent);
+    source.addEventListener("done", onDoneEvent);
+
+    source.onerror = () => {
+      if (closed) return;
+      // Fallback to snapshot if SSE fails or closes on a terminal task
+      setLogStatus((curr) => (curr === "complete" ? "complete" : "error"));
+      source.close();
+      void factoryApi
+        .getTaskLogs(taskId, 0)
+        .then((res) => {
+          if (closed) return;
+          setLogs(res || []);
+          setLogStatus("complete");
+        })
+        .catch(() => {
+          // Keep error state
+        });
+    };
+
+    return () => {
+      closed = true;
+      source.removeEventListener("log", onLogEvent);
+      source.removeEventListener("done", onDoneEvent);
+      source.close();
+    };
+  }, [taskId, demoMode]);
+
+  const filteredLogs = useMemo(() => {
+    if (logStreamFilter === "all") return logs;
+    return logs.filter((l) => l.stream === logStreamFilter);
+  }, [logs, logStreamFilter]);
+
+  useEffect(() => {
+    if (tab === "logs" && autoScrollLogs) {
+      logsEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    }
+  }, [filteredLogs.length, tab, autoScrollLogs]);
 
   useEffect(() => {
     if (!taskId || demoMode || !detail) return;
@@ -271,6 +376,12 @@ export function TaskDetailDrawer({
   }[] = [
     { id: "plan", label: "Plan & Gate", icon: Layers },
     {
+      id: "logs",
+      label: "Live Logs",
+      count: logs.length || undefined,
+      icon: Terminal,
+    },
+    {
       id: "verify",
       label: "Verification",
       count: (runs?.agent_runs.length || 0) + (runs?.verification_runs.length || 0) || undefined,
@@ -281,7 +392,7 @@ export function TaskDetailDrawer({
       id: "workflow",
       label: "Engine Steps",
       count: workflowDetail?.steps.length || undefined,
-      icon: Terminal,
+      icon: Activity,
     },
     { id: "raw", label: "Raw JSON", icon: Code2 },
   ];
@@ -319,6 +430,19 @@ export function TaskDetailDrawer({
                   <span className="inline-flex items-center gap-1 border border-[var(--color-border)] bg-[var(--color-card-elevated)] px-2 py-0.5 font-mono text-[11px] text-[var(--color-foreground)]">
                     <GitBranch aria-hidden={true} className="h-3 w-3 text-[var(--color-muted-foreground)]" />
                     {task.branch_name}
+                  </span>
+                )}
+                {task?.pr_number ? (
+                  <span className="inline-flex items-center gap-1 border border-[var(--color-border-strong)] bg-[var(--color-card-elevated)] px-2 py-0.5 font-mono text-[10px] font-medium uppercase tracking-[0.06em] text-[var(--color-foreground)]">
+                    <GitPullRequest aria-hidden={true} className="h-3 w-3 text-[var(--color-muted-foreground)]" />
+                    PR #{task.pr_number} follow-up
+                  </span>
+                ) : null}
+                {(task?.agent_provider || task?.agent_model) && (
+                  <span className="inline-flex items-center gap-1 border border-[var(--color-border)] bg-[var(--color-card-elevated)] px-2 py-0.5 font-mono text-[10px] text-[var(--color-muted-foreground)]">
+                    <Cpu aria-hidden={true} className="h-3 w-3" />
+                    {task.agent_provider || "default"}
+                    {task.agent_model ? ` · ${task.agent_model}` : ""}
                   </span>
                 )}
               </div>
@@ -642,6 +766,105 @@ export function TaskDetailDrawer({
                   )}
                 </>
               )}
+            </div>
+          )}
+
+          {/* TAB 1.5: Live Streaming Logs (SSE) */}
+          {tab === "logs" && (
+            <div className="arch-terminal flex min-h-[420px] flex-col">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-terminal-subtle)]">
+                    <span
+                      className={`h-1.5 w-1.5 ${
+                        logStatus === "streaming" || logStatus === "connecting"
+                          ? "animate-pulse bg-[var(--color-ok)]"
+                          : logStatus === "error"
+                            ? "bg-[var(--color-danger)]"
+                            : "bg-[var(--color-terminal-subtle)]"
+                      }`}
+                    />
+                    {logStatus === "streaming"
+                      ? "SSE // STREAMING"
+                      : logStatus === "connecting"
+                        ? "SSE // CONNECTING"
+                        : logStatus === "error"
+                          ? "SSE // DISCONNECTED"
+                          : "SSE // COMPLETE"}
+                  </span>
+
+                  <div className="ml-1 flex flex-wrap gap-1">
+                    {["all", "workflow", "agent", "verify", "review"].map((stream) => (
+                      <button
+                        key={stream}
+                        type="button"
+                        onClick={() => setLogStreamFilter(stream)}
+                        className={`cursor-pointer rounded-[2px] border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.06em] transition-colors ${
+                          logStreamFilter === stream
+                            ? "border-[#F3F3F0] bg-[#F3F3F0] text-[#141413]"
+                            : "border-white/15 bg-white/[0.03] text-[var(--color-terminal-subtle)] hover:border-white/35 hover:text-[var(--color-terminal-fg)]"
+                        }`}
+                      >
+                        {stream}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAutoScrollLogs((v) => !v)}
+                    aria-pressed={autoScrollLogs}
+                    className={`inline-flex cursor-pointer items-center gap-1 rounded-[2px] border px-2 py-1 font-mono text-[10px] uppercase tracking-[0.06em] transition-colors ${
+                      autoScrollLogs
+                        ? "border-white/30 bg-white/10 text-[var(--color-terminal-fg)]"
+                        : "border-white/15 text-[var(--color-terminal-subtle)] hover:text-[var(--color-terminal-fg)]"
+                    }`}
+                  >
+                    <ArrowDownToLine aria-hidden={true} className="h-3 w-3" />
+                    Follow
+                  </button>
+                </div>
+              </div>
+
+              <div className="max-h-[62vh] flex-1 overflow-y-auto p-4 font-mono text-xs leading-relaxed">
+                {filteredLogs.length === 0 ? (
+                  <p className="text-[var(--color-terminal-subtle)]">
+                    {logStatus === "connecting" || logStatus === "streaming"
+                      ? "Waiting for execution output..."
+                      : "No log lines recorded for this filter."}
+                  </p>
+                ) : (
+                  <div className="space-y-1">
+                    {filteredLogs.map((entry) => {
+                      const levelClass =
+                        entry.level === "error" || entry.level === "stderr"
+                          ? "text-[var(--color-danger-text)]"
+                          : entry.level === "warn"
+                            ? "text-[var(--color-warn)]"
+                            : "text-[var(--color-terminal-fg)]";
+                      return (
+                        <div
+                          key={entry.id}
+                          className="grid grid-cols-[64px_76px_1fr] gap-2.5 border-b border-white/[0.04] py-0.5"
+                        >
+                          <span className="tabular-nums text-[var(--color-terminal-subtle)]">
+                            {formatLogTime(entry.created_at)}
+                          </span>
+                          <span className="truncate uppercase tracking-[0.06em] text-[var(--color-terminal-subtle)]">
+                            [{entry.stream}]
+                          </span>
+                          <span className={`whitespace-pre-wrap break-words ${levelClass}`}>
+                            {entry.message}
+                          </span>
+                        </div>
+                      );
+                    })}
+                    <div ref={logsEndRef} />
+                  </div>
+                )}
+              </div>
             </div>
           )}
 

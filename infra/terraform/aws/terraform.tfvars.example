@@ -29,3 +29,14 @@ api_auth_token    = ""
 worker_concurrency = 2
 daily_budget_usd   = 20
 notify_webhook_url = "" # Optional Slack / Discord webhook URL
+
+# Optional GitHub App credentials (enables native PR Check Runs & short-lived tokens)
+github_app_id              = ""
+github_app_installation_id = ""
+github_app_private_key     = ""
+
+# Optional Built-in Dashboard Authentication (recommended for public cloud deployments)
+github_oauth_client_id     = ""
+github_oauth_client_secret = ""
+github_allowed_users       = "" # Comma-separated GitHub logins
+dashboard_password         = "" # Optional password gate
