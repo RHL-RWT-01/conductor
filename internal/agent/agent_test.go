@@ -92,3 +92,44 @@ func TestClaudeCodeAgentParsesJSONAndRoutesThroughEgressProxy(t *testing.T) {
 		t.Fatalf("expected acceptEdits flag, got %q", sb.lastCmd.Command)
 	}
 }
+
+func TestClaudeCodeAgentSupportsOAuthTokenSubscriptionMode(t *testing.T) {
+	sb := &recordingSandbox{
+		out: contracts.ExecOutput{
+			ExitCode: 0,
+			Stdout:   `{"type":"result","subtype":"success","session_id":"sess_oauth","is_error":false,"result":"Done"}`,
+		},
+	}
+
+	ag := NewClaudeCodeAgent(
+		sb,
+		nil,
+		WithSandboxImage("factory-sandbox-agent:latest"),
+		WithOAuthToken("sk-ant-oat01-test-token"),
+	)
+
+	res, err := ag.Execute(context.Background(), contracts.TaskAssignment{
+		SchemaVersion:  contracts.SchemaTaskAssignmentV1,
+		TaskID:         "task_oauth",
+		WorkflowRunID:  "wfr_oauth",
+		Mode:           "implement",
+		Attempt:        1,
+		WorkspacePath:  "/tmp/ws",
+		PromptOverride: "Implement feature",
+	})
+	if err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	if res.Status != "completed" || res.SessionID != "sess_oauth" {
+		t.Fatalf("unexpected result: %+v", res)
+	}
+	if sb.lastCfg.NetworkMode != "bridge" {
+		t.Fatalf("network mode = %q, want bridge", sb.lastCfg.NetworkMode)
+	}
+	if sb.lastCfg.Env["CLAUDE_CODE_OAUTH_TOKEN"] != "sk-ant-oat01-test-token" {
+		t.Fatalf("expected CLAUDE_CODE_OAUTH_TOKEN in env, got %+v", sb.lastCfg.Env)
+	}
+	if _, hasAPIKey := sb.lastCfg.Env["ANTHROPIC_API_KEY"]; hasAPIKey {
+		t.Fatalf("expected no ANTHROPIC_API_KEY in OAuth mode")
+	}
+}

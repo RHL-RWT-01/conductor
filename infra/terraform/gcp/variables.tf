@@ -75,9 +75,37 @@ variable "github_token" {
 }
 
 variable "anthropic_api_key" {
-  description = "Anthropic API key (kept on host egress proxy; never mounted inside sandbox containers)."
+  description = "Optional Anthropic API key (kept on host egress proxy; leave empty when using claude_code_oauth_token, OpenAI/Gemini, or hybrid local worker)."
   type        = string
+  default     = ""
   sensitive   = true
+}
+
+variable "claude_code_oauth_token" {
+  description = "Optional Claude Code OAuth token generated via `claude setup-token` for subscription-based 24/7 cloud execution."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "openai_api_key" {
+  description = "Optional OpenAI API key for containerized Codex CLI (`codex-docker`, kept on host egress proxy)."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "gemini_api_key" {
+  description = "Optional Google Gemini API key for containerized Gemini CLI (`gemini-docker`, kept on host egress proxy)."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "enable_cloud_worker" {
+  description = "Run factory-worker + Docker sandboxes on the cloud VM (true). Set false for Hybrid Control-Plane-Only mode (connect your local Mac/PC worker over IAP/SSH/Tailscale)."
+  type        = bool
+  default     = true
 }
 
 variable "anthropic_model" {

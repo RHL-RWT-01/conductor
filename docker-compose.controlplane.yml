@@ -1,0 +1,82 @@
+# Hybrid Cloud Control Plane Stack (Option 1):
+# Runs Caddy (auto-HTTPS) + PostgreSQL (bound to 127.0.0.1:5432 for SSH/SSM/IAP/Tailscale tunnel)
+# + factory-api + Conductor Dashboard WITHOUT a cloud worker.
+# Connect your local Mac/PC or home server running `make run-local-worker` using your local
+# Claude Code, Codex, Gemini, or Antigravity CLI harnesses.
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: factory-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      FACTORY_DOMAIN: ${FACTORY_DOMAIN:-localhost}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - factory-api
+      - dashboard
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: factory-postgres
+    restart: unless-stopped
+    ports:
+      # Localhost-only bind so hybrid local workers can tunnel via SSH / SSM / IAP / Tailscale
+      - "${POSTGRES_BIND_ADDR:-127.0.0.1}:${POSTGRES_BIND_PORT:-5432}:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-factory}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.prod}
+      POSTGRES_DB: ${POSTGRES_DB:-factory}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-factory} -d ${POSTGRES_DB:-factory}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  factory-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: factory-api
+    restart: unless-stopped
+    environment:
+      FACTORY_ADDR: ":8080"
+      DATABASE_URL: postgres://${POSTGRES_USER:-factory}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-factory}?sslmode=disable
+      FACTORY_CORS_ORIGINS: https://${FACTORY_DOMAIN:-localhost},http://localhost:3000
+      FACTORY_API_AUTH_TOKEN: ${FACTORY_API_AUTH_TOKEN:?set FACTORY_API_AUTH_TOKEN in .env.prod}
+      FACTORY_DAILY_BUDGET_USD: ${FACTORY_DAILY_BUDGET_USD:-20}
+      FACTORY_NOTIFY_WEBHOOK_URL: ${FACTORY_NOTIFY_WEBHOOK_URL:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  dashboard:
+    build:
+      context: ./apps/dashboard
+      dockerfile: Dockerfile
+      args:
+        FACTORY_API_INTERNAL_URL: http://factory-api:8080
+    container_name: factory-dashboard
+    restart: unless-stopped
+    environment:
+      FACTORY_API_INTERNAL_URL: http://factory-api:8080
+      FACTORY_API_AUTH_TOKEN: ${FACTORY_API_AUTH_TOKEN}
+      GITHUB_OAUTH_CLIENT_ID: ${GITHUB_OAUTH_CLIENT_ID:-}
+      GITHUB_OAUTH_CLIENT_SECRET: ${GITHUB_OAUTH_CLIENT_SECRET:-}
+      GITHUB_ALLOWED_USERS: ${GITHUB_ALLOWED_USERS:-}
+      DASHBOARD_PASSWORD: ${DASHBOARD_PASSWORD:-}
+      DASHBOARD_SESSION_SECRET: ${DASHBOARD_SESSION_SECRET:-}
+    depends_on:
+      - factory-api
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:

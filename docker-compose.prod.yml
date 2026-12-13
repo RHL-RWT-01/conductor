@@ -20,6 +20,9 @@ services:
     image: postgres:16-alpine
     container_name: factory-postgres
     restart: unless-stopped
+    ports:
+      # Localhost-only bind (safe for SSH / AWS SSM / GCP IAP / Tailscale tunnels for hybrid local workers)
+      - "${POSTGRES_BIND_ADDR:-127.0.0.1}:${POSTGRES_BIND_PORT:-5432}:5432"
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-factory}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.prod}
@@ -79,10 +82,14 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-4-20250514}
       ANTHROPIC_REVIEW_MODEL: ${ANTHROPIC_REVIEW_MODEL:-claude-sonnet-4-20250514}
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+      CLAUDE_AUTH_DIR: ${CLAUDE_AUTH_DIR:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       CODEX_MODEL: ${CODEX_MODEL:-}
+      CODEX_AUTH_DIR: ${CODEX_AUTH_DIR:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-}
+      GEMINI_AUTH_DIR: ${GEMINI_AUTH_DIR:-}
       FACTORY_CUSTOM_HARNESS_CMD: ${FACTORY_CUSTOM_HARNESS_CMD:-}
       FACTORY_CUSTOM_HARNESS_NAME: ${FACTORY_CUSTOM_HARNESS_NAME:-}
     depends_on:

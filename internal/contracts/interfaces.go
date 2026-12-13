@@ -103,6 +103,7 @@ type SandboxConfig struct {
 	ReadOnlyMount bool
 	NetworkMode   string // "" or "bridge" for Phase 1 bootstrap; "none" for Phase 2 verify
 	Env           map[string]string
+	ExtraMounts   []string // optional additional bind mounts ("hostPath:containerPath[:ro]")
 	Limits        ResourceLimits
 	Timeout       time.Duration
 	LogSink       func(stream, level, line string)

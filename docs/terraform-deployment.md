@@ -41,6 +41,34 @@ Because `factory-worker` runs sibling Docker containers (Claude Code agent + off
 
 ---
 
+## Choose Your Execution Mode (All 3 Supported)
+
+| Mode | Laptop Closed 24/7? | Credentials Needed | Terraform Variables |
+|---|---|---|---|
+| **Option A: Cloud API Keys** *(recommended for teams)* | Yes | `anthropic_api_key`, `openai_api_key`, and/or `gemini_api_key` | `enable_cloud_worker = true` |
+| **Option B: Cloud Subscription Auth** | Yes | `claude_code_oauth_token` (from `claude setup-token`) or host `*_AUTH_DIR` | `enable_cloud_worker = true` |
+| **Option C: Hybrid Local Harness Worker** | Webhooks & Dashboard 24/7; tasks run whenever your Mac/PC worker is online | Your existing local `claude`, `codex`, `gemini`, or `agy` CLI login | `enable_cloud_worker = false` |
+
+**Connecting a Hybrid Local Worker (Option C):**
+PostgreSQL binds strictly to `127.0.0.1:5432` on the cloud host (zero public DB exposure). Forward port `5432` over keyless AWS SSM, GCP IAP, SSH, or Tailscale and run `make run-local-worker`:
+
+```bash
+# AWS SSM port-forward example:
+aws ssm start-session --target <instance_id> \
+  --document-name AWS-StartPortForwardingSession \
+  --parameters '{"portNumber":["5432"],"localPortNumber":["5433"]}'
+
+# GCP IAP tunnel example:
+gcloud compute start-iap-tunnel conductor-host 5432 --local-host-port=localhost:5433 --zone=us-central1-a
+
+# Start your local harness worker pointed at the cloud queue:
+DATABASE_URL="postgres://factory:$(terraform output -raw postgres_password)@127.0.0.1:5433/factory?sslmode=disable" \
+FACTORY_AGENT=claude-cli \
+make run-local-worker
+```
+
+---
+
 ## Prerequisites
 
 Install and authenticate the required tools locally:

@@ -25,6 +25,7 @@ type CodexDockerAgent struct {
 	sandboxImage string
 	model        string
 	proxyURL     string
+	authDir      string
 	limits       contracts.ResourceLimits
 }
 
@@ -34,6 +35,7 @@ func NewCodexDockerAgent(
 	sandboxImage string,
 	model string,
 	proxyURL string,
+	authDir string,
 ) *CodexDockerAgent {
 	if strings.TrimSpace(sandboxImage) == "" {
 		sandboxImage = "factory-sandbox-agent:latest"
@@ -44,6 +46,7 @@ func NewCodexDockerAgent(
 		sandboxImage: strings.TrimSpace(sandboxImage),
 		model:        strings.TrimSpace(model),
 		proxyURL:     strings.TrimSpace(proxyURL),
+		authDir:      strings.TrimSpace(authDir),
 		limits:       sandbox.DefaultLimits(),
 	}
 }
@@ -90,11 +93,15 @@ func (a *CodexDockerAgent) run(ctx context.Context, assignment contracts.TaskAss
 	env := map[string]string{
 		"FACTORY_PROMPT": prompt,
 	}
+	var extraMounts []string
 	networkMode := "none"
 	if a.proxyURL != "" {
 		base := strings.TrimRight(proxy.ContainerBaseURL(a.proxyURL), "/")
 		env["OPENAI_BASE_URL"] = base + "/openai/v1"
 		env["OPENAI_API_KEY"] = "factory-proxy-injected"
+		networkMode = "bridge"
+	} else if a.authDir != "" {
+		extraMounts = append(extraMounts, a.authDir+":/home/node/.codex")
 		networkMode = "bridge"
 	}
 
@@ -122,6 +129,7 @@ func (a *CodexDockerAgent) run(ctx context.Context, assignment contracts.TaskAss
 		ReadOnlyMount: readOnly,
 		NetworkMode:   networkMode,
 		Env:           env,
+		ExtraMounts:   extraMounts,
 		Limits:        a.limits,
 		Timeout:       timeout,
 		LogSink: wrapFormattedLogSink(assignment.LogSink, func(line string) string {
@@ -197,6 +205,7 @@ type GeminiDockerAgent struct {
 	sandboxImage string
 	model        string
 	proxyURL     string
+	authDir      string
 	limits       contracts.ResourceLimits
 }
 
@@ -206,6 +215,7 @@ func NewGeminiDockerAgent(
 	sandboxImage string,
 	model string,
 	proxyURL string,
+	authDir string,
 ) *GeminiDockerAgent {
 	if strings.TrimSpace(sandboxImage) == "" {
 		sandboxImage = "factory-sandbox-agent:latest"
@@ -216,6 +226,7 @@ func NewGeminiDockerAgent(
 		sandboxImage: strings.TrimSpace(sandboxImage),
 		model:        strings.TrimSpace(model),
 		proxyURL:     strings.TrimSpace(proxyURL),
+		authDir:      strings.TrimSpace(authDir),
 		limits:       sandbox.DefaultLimits(),
 	}
 }
@@ -262,11 +273,15 @@ func (a *GeminiDockerAgent) run(ctx context.Context, assignment contracts.TaskAs
 	env := map[string]string{
 		"FACTORY_PROMPT": prompt,
 	}
+	var extraMounts []string
 	networkMode := "none"
 	if a.proxyURL != "" {
 		base := strings.TrimRight(proxy.ContainerBaseURL(a.proxyURL), "/")
 		env["GOOGLE_GEMINI_BASE_URL"] = base + "/gemini"
 		env["GEMINI_API_KEY"] = "factory-proxy-injected"
+		networkMode = "bridge"
+	} else if a.authDir != "" {
+		extraMounts = append(extraMounts, a.authDir+":/home/node/.gemini")
 		networkMode = "bridge"
 	}
 
@@ -290,6 +305,7 @@ func (a *GeminiDockerAgent) run(ctx context.Context, assignment contracts.TaskAs
 		ReadOnlyMount: readOnly,
 		NetworkMode:   networkMode,
 		Env:           env,
+		ExtraMounts:   extraMounts,
 		Limits:        a.limits,
 		Timeout:       timeout,
 		LogSink: wrapFormattedLogSink(assignment.LogSink, func(line string) string {

@@ -207,6 +207,10 @@ resource "aws_instance" "conductor" {
     github_app_installation_id = var.github_app_installation_id
     github_app_private_key     = replace(var.github_app_private_key, "\n", "\\n")
     anthropic_api_key          = var.anthropic_api_key
+    claude_code_oauth_token    = var.claude_code_oauth_token
+    openai_api_key             = var.openai_api_key
+    gemini_api_key             = var.gemini_api_key
+    enable_cloud_worker        = var.enable_cloud_worker
     anthropic_model            = var.anthropic_model
     anthropic_review_model     = var.anthropic_review_model
     worker_concurrency         = var.worker_concurrency

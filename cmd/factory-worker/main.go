@@ -304,33 +304,51 @@ func buildAgent(
 		"stub": agent.NewStubAgent(nil),
 	}
 
-	// Containerized multi-harness adapters (safe for 24/7 cloud VMs; keys stay on host proxy)
-	if agentImage != "" && proxyURL != "" {
-		if egressProxy.HasAnthropic() {
-			providers["claude-docker"] = agent.NewClaudeCodeAgent(
-				sb,
-				artStore,
-				agent.WithModel(model),
-				agent.WithSandboxImage(agentImage),
-				agent.WithEgressProxyURL(proxyURL),
-			)
+	// Containerized multi-harness adapters (safe for 24/7 cloud VMs; supports API key egress proxy OR subscription OAuth/auth-dir mounts)
+	claudeOAuth := strings.TrimSpace(os.Getenv("CLAUDE_CODE_OAUTH_TOKEN"))
+	claudeAuthDir := strings.TrimSpace(os.Getenv("CLAUDE_AUTH_DIR"))
+	codexAuthDir := strings.TrimSpace(os.Getenv("CODEX_AUTH_DIR"))
+	geminiAuthDir := strings.TrimSpace(os.Getenv("GEMINI_AUTH_DIR"))
+
+	if agentImage != "" {
+		if (egressProxy.HasAnthropic() && proxyURL != "") || claudeOAuth != "" || claudeAuthDir != "" {
+			var opts []agent.ClaudeCodeOption
+			opts = append(opts, agent.WithModel(model), agent.WithSandboxImage(agentImage))
+			if egressProxy.HasAnthropic() && proxyURL != "" {
+				opts = append(opts, agent.WithEgressProxyURL(proxyURL))
+			} else if claudeOAuth != "" {
+				opts = append(opts, agent.WithOAuthToken(claudeOAuth))
+			} else if claudeAuthDir != "" {
+				opts = append(opts, agent.WithAuthDir(claudeAuthDir))
+			}
+			providers["claude-docker"] = agent.NewClaudeCodeAgent(sb, artStore, opts...)
 		}
-		if egressProxy.HasOpenAI() {
+		if (egressProxy.HasOpenAI() && proxyURL != "") || codexAuthDir != "" {
+			pURL := ""
+			if egressProxy.HasOpenAI() {
+				pURL = proxyURL
+			}
 			providers["codex-docker"] = agent.NewCodexDockerAgent(
 				sb,
 				artStore,
 				agentImage,
 				os.Getenv("CODEX_MODEL"),
-				proxyURL,
+				pURL,
+				codexAuthDir,
 			)
 		}
-		if egressProxy.HasGemini() {
+		if (egressProxy.HasGemini() && proxyURL != "") || geminiAuthDir != "" {
+			pURL := ""
+			if egressProxy.HasGemini() {
+				pURL = proxyURL
+			}
 			providers["gemini-docker"] = agent.NewGeminiDockerAgent(
 				sb,
 				artStore,
 				agentImage,
 				os.Getenv("GEMINI_MODEL"),
-				proxyURL,
+				pURL,
+				geminiAuthDir,
 			)
 		}
 	}

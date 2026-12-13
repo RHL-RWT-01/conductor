@@ -63,3 +63,19 @@ func TestBuildDockerArgsBootstrapNetwork(t *testing.T) {
 		t.Fatalf("expected rw workspace mount for bootstrap, got %v", args)
 	}
 }
+
+func TestBuildDockerArgsIncludesExtraAuthMounts(t *testing.T) {
+	cfg := contracts.SandboxConfig{
+		Image:        "factory-sandbox-agent:latest",
+		WorkspaceDir: "/tmp/ws/repo",
+		NetworkMode:  "bridge",
+		ExtraMounts:  []string{"/var/lib/factory/auth/codex:/home/node/.codex"},
+	}
+	args := BuildDockerArgs(cfg, "/tmp/ws/repo", "/tmp/ws/cache", contracts.CommandSpec{
+		Name:    "codex",
+		Command: "codex --version",
+	})
+	if !slices.Contains(args, "/var/lib/factory/auth/codex:/home/node/.codex") {
+		t.Fatalf("expected extra auth mount in docker args, got %v", args)
+	}
+}

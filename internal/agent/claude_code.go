@@ -28,10 +28,24 @@ type ClaudeCodeAgent struct {
 	sandboxImage string
 	model        string
 	proxyURL     string // host-side egress proxy URL (rewritten to host.docker.internal)
+	oauthToken   string // optional CLAUDE_CODE_OAUTH_TOKEN for subscription-based cloud runs
+	authDir      string // optional host ~/.claude dir mounted into /home/node/.claude
 	limits       contracts.ResourceLimits
 }
 
 type ClaudeCodeOption func(*ClaudeCodeAgent)
+
+func WithOAuthToken(token string) ClaudeCodeOption {
+	return func(a *ClaudeCodeAgent) {
+		a.oauthToken = strings.TrimSpace(token)
+	}
+}
+
+func WithAuthDir(dir string) ClaudeCodeOption {
+	return func(a *ClaudeCodeAgent) {
+		a.authDir = strings.TrimSpace(dir)
+	}
+}
 
 func WithSandboxImage(img string) ClaudeCodeOption {
 	return func(a *ClaudeCodeAgent) {
@@ -127,11 +141,20 @@ func (a *ClaudeCodeAgent) run(
 	env := map[string]string{
 		"FACTORY_PROMPT": prompt,
 	}
+	var extraMounts []string
 	networkMode := "none"
 	if a.proxyURL != "" {
 		// Container only talks to host-side proxy; real ANTHROPIC_API_KEY stays on host.
 		env["ANTHROPIC_BASE_URL"] = proxy.ContainerBaseURL(a.proxyURL)
 		env["ANTHROPIC_API_KEY"] = "factory-proxy-injected"
+		networkMode = "bridge"
+	} else if a.oauthToken != "" {
+		// Subscription-based cloud mode via `claude setup-token` (CLAUDE_CODE_OAUTH_TOKEN).
+		env["CLAUDE_CODE_OAUTH_TOKEN"] = a.oauthToken
+		networkMode = "bridge"
+	} else if a.authDir != "" {
+		// Mounted host ~/.claude login state for subscription-authenticated cloud hosts.
+		extraMounts = append(extraMounts, a.authDir+":/home/node/.claude")
 		networkMode = "bridge"
 	}
 
@@ -165,6 +188,7 @@ func (a *ClaudeCodeAgent) run(
 		ReadOnlyMount: readOnly,
 		NetworkMode:   networkMode,
 		Env:           env,
+		ExtraMounts:   extraMounts,
 		Limits:        a.limits,
 		Timeout:       timeout,
 		LogSink: wrapFormattedLogSink(assignment.LogSink, func(line string) string {

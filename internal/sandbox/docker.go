@@ -223,6 +223,11 @@ func BuildDockerArgs(
 		"-v", cacheDir+":"+containerCachePath,
 		"-w", workDir,
 	)
+	for _, m := range cfg.ExtraMounts {
+		if trimmed := strings.TrimSpace(m); trimmed != "" {
+			args = append(args, "-v", trimmed)
+		}
+	}
 
 	// Deterministic language cache paths shared between Phase 1 bootstrap and Phase 2 verify.
 	env := map[string]string{

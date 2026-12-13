@@ -269,10 +269,27 @@ Run Engineering Factory continuously on any Linux VPS or cloud VM (Hetzner, Digi
 
 ```bash
 cp .env.prod.example .env.prod
-# Fill in FACTORY_DOMAIN, POSTGRES_PASSWORD, FACTORY_API_AUTH_TOKEN, GITHUB_TOKEN, ANTHROPIC_API_KEY
-make sandbox-images
-docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
+# Fill in FACTORY_DOMAIN, POSTGRES_PASSWORD, FACTORY_API_AUTH_TOKEN, GITHUB_TOKEN (or GitHub App),
+# plus your preferred harness execution mode below:
 ```
+
+Choose whichever **Harness Execution Mode** fits your workflow:
+
+1. **Cloud API Keys (24/7, laptop closed — recommended for teams):** Set `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, and/or `GEMINI_API_KEY` in `.env.prod` (keys stay strictly on the host multi-provider egress proxy), then run:
+   ```bash
+   make sandbox-images
+   docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
+   ```
+2. **Cloud Subscription Auth (24/7, laptop closed — no API keys):** Run `claude setup-token` locally and set `CLAUDE_CODE_OAUTH_TOKEN` in `.env.prod` (or set `CLAUDE_AUTH_DIR` / `CODEX_AUTH_DIR` / `GEMINI_AUTH_DIR` to host-logged-in CLI auth folders), then launch `docker-compose.prod.yml`.
+3. **Hybrid Cloud Control Plane + Local Harness Worker (uses your local `claude` / `codex` / `gemini` / `agy` CLI):** Run only the lightweight control plane in the cloud (Caddy + Postgres bound to `127.0.0.1:5432` + API + Dashboard) and connect your Mac/PC or home server as the worker over SSH/SSM/IAP/Tailscale:
+   ```bash
+   # On cloud VM (or set enable_cloud_worker = false in Terraform):
+   make up-controlplane
+
+   # On your local machine (tunnel Postgres over SSH, AWS SSM, GCP IAP, or Tailscale):
+   ssh -N -L 5433:127.0.0.1:5432 user@your-cloud-vm
+   DATABASE_URL="postgres://factory:<pass>@127.0.0.1:5433/factory?sslmode=disable" make run-local-worker
+   ```
 
 Key autonomous & v2 capabilities built in:
 - **Configurable Trigger Rules (UI & API):** Create webhook rules for **GitHub** (`issues.labeled`, `workflow_run.failed`, `pull_request_review` / `pull_request_review_comment`, and bi-directional `/factory fix`, `/factory approve <task-id>`, `/factory reject <task-id>` comments), **Sentry** production exceptions, **Custom JSON** dot-path webhooks from any external system, or **Recurring Schedules**.

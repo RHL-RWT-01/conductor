@@ -17,9 +17,17 @@ repo_branch = "main"
 allowed_ssh_cidrs = []
 ssh_public_key    = ""
 
-# Required runtime credentials (consider passing via TF_VAR_* env vars in CI)
-github_token      = "github_pat_replace_me"
-anthropic_api_key = "sk-ant-replace_me"
+# Execution Mode:
+# - true  = 24/7 Cloud Worker on this VM (use API keys OR claude_code_oauth_token below)
+# - false = Hybrid Control Plane only (connect your local Mac/PC via SSM/SSH/Tailscale using local CLIs)
+enable_cloud_worker = true
+
+# Runtime credentials (consider passing via TF_VAR_* env vars in CI)
+github_token            = "github_pat_replace_me"
+anthropic_api_key       = "" # Option A: Anthropic API key (kept on host egress proxy)
+claude_code_oauth_token = "" # Option B: `claude setup-token` OAuth token (no API key needed)
+openai_api_key          = "" # Optional: OpenAI API key for codex-docker
+gemini_api_key          = "" # Optional: Gemini API key for gemini-docker
 
 # Leave empty to let Terraform generate strong random secrets automatically
 postgres_password = ""

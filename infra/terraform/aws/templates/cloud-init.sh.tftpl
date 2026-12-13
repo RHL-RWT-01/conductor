@@ -56,6 +56,9 @@ GITHUB_APP_ID=${github_app_id}
 GITHUB_APP_INSTALLATION_ID=${github_app_installation_id}
 GITHUB_APP_PRIVATE_KEY=${github_app_private_key}
 ANTHROPIC_API_KEY=${anthropic_api_key}
+CLAUDE_CODE_OAUTH_TOKEN=${claude_code_oauth_token}
+OPENAI_API_KEY=${openai_api_key}
+GEMINI_API_KEY=${gemini_api_key}
 ANTHROPIC_MODEL=${anthropic_model}
 ANTHROPIC_REVIEW_MODEL=${anthropic_review_model}
 FACTORY_DATA_DIR=/var/lib/factory
@@ -71,12 +74,17 @@ ENVEOF
 chmod 600 /opt/conductor/.env.prod
 umask 022
 
-# 5. Build isolated sandbox images (Go, Node, Python, Claude Code agent)
+# 5. Select Compose file (full cloud stack vs hybrid control-plane-only)
 cd /opt/conductor
-make sandbox-images
+COMPOSE_FILE="docker-compose.prod.yml"
+if [ "${enable_cloud_worker}" = "true" ]; then
+  make sandbox-images
+else
+  COMPOSE_FILE="docker-compose.controlplane.yml"
+fi
 
 # 6. Install systemd service for clean boot orchestration & launch stack
-cat <<'UNITEOF' > /etc/systemd/system/conductor.service
+cat <<UNITEOF > /etc/systemd/system/conductor.service
 [Unit]
 Description=Conductor Autonomous Engineering Stack
 Requires=docker.service
@@ -87,8 +95,8 @@ Wants=network-online.target
 Type=oneshot
 RemainAfterExit=yes
 WorkingDirectory=/opt/conductor
-ExecStart=/usr/bin/docker compose --env-file /opt/conductor/.env.prod -f /opt/conductor/docker-compose.prod.yml up -d
-ExecStop=/usr/bin/docker compose --env-file /opt/conductor/.env.prod -f /opt/conductor/docker-compose.prod.yml down
+ExecStart=/usr/bin/docker compose --env-file /opt/conductor/.env.prod -f /opt/conductor/$COMPOSE_FILE up -d
+ExecStop=/usr/bin/docker compose --env-file /opt/conductor/.env.prod -f /opt/conductor/$COMPOSE_FILE down
 TimeoutStartSec=0
 
 [Install]
@@ -98,6 +106,6 @@ UNITEOF
 systemctl daemon-reload
 systemctl enable conductor.service
 
-docker compose --env-file /opt/conductor/.env.prod -f /opt/conductor/docker-compose.prod.yml up -d --build
+docker compose --env-file /opt/conductor/.env.prod -f "/opt/conductor/$COMPOSE_FILE" up -d --build
 
 echo "[$(date -Is)] Conductor bootstrap complete."
