@@ -147,6 +147,7 @@ type TaskAssignment struct {
 	ProviderOverride string                           `json:"provider_override,omitempty"`
 	ModelOverride    string                           `json:"model_override,omitempty"`
 	PromptOverride   string                           `json:"prompt_override,omitempty"`
+	RepoInstructions string                           `json:"repo_instructions,omitempty"`
 	ResumeSessionID  string                           `json:"resume_session_id,omitempty"`
 	Plan             ImplementationPlan               `json:"plan"`
 	RepairContext    *RepairContext                   `json:"repair_context,omitempty"`

@@ -5,6 +5,7 @@ import type {
   Repository,
   Task,
   TaskDetailResponse,
+  TaskDiff,
   TaskLogEvent,
   TaskRunsResponse,
   TriggerEvent,
@@ -191,6 +192,9 @@ export const factoryApi = {
   getTaskRuns: (id: string) =>
     request<TaskRunsResponse>(`/api/v1/tasks/${encodeURIComponent(id)}/runs`),
 
+  getTaskDiff: (id: string) =>
+    request<TaskDiff>(`/api/v1/tasks/${encodeURIComponent(id)}/diff`, { retries: 0 }),
+
   getTaskLogs: async (id: string, afterId = 0) => {
     const qs = afterId > 0 ? `?after_id=${afterId}` : "";
     const data = await request<{ logs: TaskLogEvent[] }>(
@@ -209,6 +213,15 @@ export const factoryApi = {
   ) =>
     request<{ task_id: string; workflow_run_id: string; decision: string }>(
       `/api/v1/tasks/${encodeURIComponent(id)}/${approved ? "approve" : "reject"}`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+    ),
+
+  revisePlan: (id: string, payload: { reviewer?: string; comment: string }) =>
+    request<{ task_id: string; workflow_run_id: string; decision: string }>(
+      `/api/v1/tasks/${encodeURIComponent(id)}/revise`,
       {
         method: "POST",
         body: JSON.stringify(payload),

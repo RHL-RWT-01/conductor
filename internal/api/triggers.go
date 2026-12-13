@@ -59,7 +59,12 @@ func (s *Server) handleCreateTrigger(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch req.Source {
-	case domain.TriggerSourceGitHub, domain.TriggerSourceSentry, domain.TriggerSourceCustom, domain.TriggerSourceSchedule:
+	case domain.TriggerSourceGitHub,
+		domain.TriggerSourceSentry,
+		domain.TriggerSourceLinear,
+		domain.TriggerSourceJira,
+		domain.TriggerSourceCustom,
+		domain.TriggerSourceSchedule:
 	default:
 		writeError(w, http.StatusBadRequest, fmt.Sprintf("unsupported trigger source %q", req.Source))
 		return
@@ -231,6 +236,18 @@ func (s *Server) handleSentryWebhook(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *Server) handleLinearWebhook(w http.ResponseWriter, r *http.Request) {
+	s.handleSignedWebhook(w, r, domain.TriggerSourceLinear, func(rule domain.TriggerRule, body []byte) (triggers.ParsedEvent, error) {
+		return triggers.ParseLinearEvent(body, rule.Filter)
+	})
+}
+
+func (s *Server) handleJiraWebhook(w http.ResponseWriter, r *http.Request) {
+	s.handleSignedWebhook(w, r, domain.TriggerSourceJira, func(rule domain.TriggerRule, body []byte) (triggers.ParsedEvent, error) {
+		return triggers.ParseJiraEvent(body, rule.Filter)
+	})
+}
+
 func (s *Server) handleCustomWebhook(w http.ResponseWriter, r *http.Request) {
 	s.handleSignedWebhook(w, r, domain.TriggerSourceCustom, func(rule domain.TriggerRule, body []byte) (triggers.ParsedEvent, error) {
 		return triggers.ParseCustomEvent(body, rule.Filter)
@@ -264,7 +281,7 @@ func (s *Server) handleSignedWebhook(
 		return
 	}
 
-	sigHeader := firstHeader(r, "X-Hub-Signature-256", "Sentry-Hook-Signature", "X-Factory-Signature")
+	sigHeader := firstHeader(r, "X-Hub-Signature-256", "Linear-Signature", "X-Jira-Signature", "Sentry-Hook-Signature", "X-Factory-Signature")
 	if !triggers.VerifyHMACSHA256(rule.WebhookSecret, body, sigHeader) {
 		writeError(w, http.StatusUnauthorized, "invalid webhook HMAC-SHA256 signature")
 		return
@@ -296,6 +313,10 @@ func webhookPathForRule(rule domain.TriggerRule) string {
 		return "/api/v1/webhooks/github/" + rule.ID
 	case domain.TriggerSourceSentry:
 		return "/api/v1/webhooks/sentry/" + rule.ID
+	case domain.TriggerSourceLinear:
+		return "/api/v1/webhooks/linear/" + rule.ID
+	case domain.TriggerSourceJira:
+		return "/api/v1/webhooks/jira/" + rule.ID
 	case domain.TriggerSourceCustom:
 		return "/api/v1/webhooks/custom/" + rule.ID
 	default:

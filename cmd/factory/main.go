@@ -31,6 +31,8 @@ func main() {
 		runWorkflowCommand(os.Args[2:])
 	case "metrics":
 		cmdMetrics(os.Args[2:])
+	case "eval":
+		cmdEval(os.Args[2:])
 	case "-h", "--help", "help":
 		printUsage()
 	default:

@@ -121,3 +121,48 @@ func (p *PostgresStore) ListTaskLogs(
 	}
 	return out, rows.Err()
 }
+
+func (p *PostgresStore) GetLatestArtifactByWorkflow(
+	ctx context.Context,
+	workflowRunID string,
+	kind string,
+) (domain.Artifact, error) {
+	var art domain.Artifact
+	var repoID, wfID, schemaVer, storageURI *string
+	err := p.pool.QueryRow(ctx, `
+		SELECT id, repository_id, workflow_run_id, kind, schema_version, content_type, storage_uri, content_json, created_at
+		FROM artifacts
+		WHERE workflow_run_id = $1 AND kind = $2
+		ORDER BY created_at DESC
+		LIMIT 1
+	`, workflowRunID, kind).Scan(
+		&art.ID,
+		&repoID,
+		&wfID,
+		&art.Kind,
+		&schemaVer,
+		&art.ContentType,
+		&storageURI,
+		&art.ContentJSON,
+		&art.CreatedAt,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.Artifact{}, ErrNotFound
+	}
+	if err != nil {
+		return domain.Artifact{}, fmt.Errorf("fetching latest %s artifact for workflow %s: %w", kind, workflowRunID, err)
+	}
+	if repoID != nil {
+		art.RepositoryID = *repoID
+	}
+	if wfID != nil {
+		art.WorkflowRunID = *wfID
+	}
+	if schemaVer != nil {
+		art.SchemaVersion = *schemaVer
+	}
+	if storageURI != nil {
+		art.StorageURI = *storageURI
+	}
+	return art, nil
+}

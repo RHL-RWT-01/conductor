@@ -56,11 +56,12 @@ func main() {
 		os.Exit(1)
 	}
 
-	artStore, err := artifacts.NewLocalStore(filepath.Join(dataDir, "artifacts"))
+	artStore, artBackend, err := artifacts.NewStoreFromEnv(filepath.Join(dataDir, "artifacts"))
 	if err != nil {
 		logger.Error("initializing artifact store", "err", err)
 		os.Exit(1)
 	}
+	logger.Info("artifact store initialized", "backend", artBackend)
 
 	ghClient := github.NewClient()
 	sbRunner := sandbox.NewDockerRunner()

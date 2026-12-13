@@ -196,6 +196,14 @@ func buildPlanningPrompt(req PlanRequest) string {
 	if strings.TrimSpace(req.Description) != "" {
 		fmt.Fprintf(&b, "Description:\n%s\n\n", req.Description)
 	}
+	if strings.TrimSpace(req.RepoInstructions) != "" {
+		fmt.Fprintf(&b, "Repository Instructions & Skills (.factory.yaml):\n%s\n\n", strings.TrimSpace(req.RepoInstructions))
+	}
+	if req.PreviousPlan != nil && strings.TrimSpace(req.RevisionFeedback) != "" {
+		prevJSON, _ := json.MarshalIndent(req.PreviousPlan, "", "  ")
+		fmt.Fprintf(&b, "Previous Implementation Plan (to be revised):\n%s\n\n", string(prevJSON))
+		fmt.Fprintf(&b, "Human Reviewer Revision Feedback (MUST address every point):\n%s\n\n", strings.TrimSpace(req.RevisionFeedback))
+	}
 
 	if len(req.Profile.Checks) > 0 {
 		b.WriteString("Configured Verification Checks:\n")

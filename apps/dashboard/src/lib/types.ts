@@ -5,7 +5,7 @@ export type OnboardingStatus = "pending" | "running" | "completed" | "failed";
 export type BaselineStatus = "not_run" | "passed" | "failed" | "error";
 export type PlanStatus = "pending_approval" | "approved" | "rejected";
 export type AutonomyMode = "require_plan_approval" | "auto_draft_pr";
-export type TriggerSource = "github" | "sentry" | "custom" | "schedule";
+export type TriggerSource = "github" | "sentry" | "linear" | "jira" | "custom" | "schedule";
 export type TriggerEventStatus =
   | "accepted"
   | "deduplicated"
@@ -155,6 +155,17 @@ export interface Task {
   recursion_depth?: number;
   created_at: string;
   updated_at: string;
+}
+
+export interface TaskDiff {
+  task_id: string;
+  head_sha: string;
+  base_sha: string;
+  branch_name?: string;
+  changed_files: string[];
+  diff_stats?: DiffStats;
+  diff: string;
+  truncated: boolean;
 }
 
 export interface TaskLogEvent {

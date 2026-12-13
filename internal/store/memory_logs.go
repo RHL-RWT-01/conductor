@@ -79,3 +79,28 @@ func (m *MemoryStore) ListTaskLogs(
 	}
 	return out, nil
 }
+
+func (m *MemoryStore) GetLatestArtifactByWorkflow(
+	_ context.Context,
+	workflowRunID string,
+	kind string,
+) (domain.Artifact, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	var latest domain.Artifact
+	found := false
+	for _, art := range m.artifacts {
+		if art.WorkflowRunID != workflowRunID || art.Kind != kind {
+			continue
+		}
+		if !found || !art.CreatedAt.Before(latest.CreatedAt) {
+			latest = art
+			found = true
+		}
+	}
+	if !found {
+		return domain.Artifact{}, ErrNotFound
+	}
+	return latest, nil
+}

@@ -149,11 +149,35 @@ type ImplementationPlanRecord struct {
 	CreatedAt          time.Time                    `json:"created_at"`
 }
 
-// PlanDecision is the durable signal payload sent when a human approves or rejects a plan.
+// PlanDecision is the durable signal payload sent when a human approves, rejects, or requests revisions on a plan.
 type PlanDecision struct {
 	Approved bool   `json:"approved"`
+	Action   string `json:"action,omitempty"` // "approve" | "reject" | "revise" (optional; falls back to Approved bool)
 	Reviewer string `json:"reviewer,omitempty"`
 	Comment  string `json:"comment,omitempty"`
+}
+
+func (d PlanDecision) EffectiveAction() string {
+	switch d.Action {
+	case "approve", "reject", "revise":
+		return d.Action
+	}
+	if d.Approved {
+		return "approve"
+	}
+	return "reject"
+}
+
+// TaskDiff is the persisted unified diff artifact served to the built-in Dashboard Diff viewer.
+type TaskDiff struct {
+	TaskID       string               `json:"task_id"`
+	HeadSHA      string               `json:"head_sha"`
+	BaseSHA      string               `json:"base_sha"`
+	BranchName   string               `json:"branch_name,omitempty"`
+	ChangedFiles []string             `json:"changed_files"`
+	DiffStats    *contracts.DiffStats `json:"diff_stats,omitempty"`
+	Diff         string               `json:"diff"`
+	Truncated    bool                 `json:"truncated"`
 }
 
 type AgentRun struct {
@@ -215,11 +239,22 @@ type Project struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
-// RepoOverrideConfig allows pinning sandbox image and commands without mutating a target repo.
+// MCPServerConfig declares an approved MCP server injected into harness runs from .factory.yaml.
+type MCPServerConfig struct {
+	Command string            `json:"command,omitempty" yaml:"command,omitempty"`
+	Args    []string          `json:"args,omitempty" yaml:"args,omitempty"`
+	URL     string            `json:"url,omitempty" yaml:"url,omitempty"`
+	Env     map[string]string `json:"env,omitempty" yaml:"env,omitempty"`
+}
+
+// RepoOverrideConfig allows pinning sandbox image, commands, skills, instructions, and MCP servers.
 type RepoOverrideConfig struct {
-	SandboxImage      string                `json:"sandbox_image,omitempty" yaml:"sandbox_image,omitempty"`
-	BootstrapCommands []string              `json:"bootstrap_commands,omitempty" yaml:"bootstrap_commands,omitempty"`
-	Checks            []contracts.CheckSpec `json:"checks,omitempty" yaml:"checks,omitempty"`
+	SandboxImage      string                     `json:"sandbox_image,omitempty" yaml:"sandbox_image,omitempty"`
+	BootstrapCommands []string                   `json:"bootstrap_commands,omitempty" yaml:"bootstrap_commands,omitempty"`
+	Checks            []contracts.CheckSpec      `json:"checks,omitempty" yaml:"checks,omitempty"`
+	Instructions      string                     `json:"instructions,omitempty" yaml:"instructions,omitempty"`
+	Skills            []string                   `json:"skills,omitempty" yaml:"skills,omitempty"`
+	MCPServers        map[string]MCPServerConfig `json:"mcp_servers,omitempty" yaml:"mcp_servers,omitempty"`
 }
 
 type Repository struct {
@@ -374,7 +409,7 @@ func CanTransitionTask(from, to TaskStatus) bool {
 	case TaskAnalyzing:
 		return to == TaskAwaitingPlanApproval || to == TaskFailed || to == TaskCancelled
 	case TaskAwaitingPlanApproval:
-		return to == TaskImplementing || to == TaskRejected || to == TaskCancelled
+		return to == TaskImplementing || to == TaskAnalyzing || to == TaskRejected || to == TaskCancelled
 	case TaskImplementing:
 		return to == TaskVerifying || to == TaskFailed || to == TaskCancelled
 	case TaskVerifying:

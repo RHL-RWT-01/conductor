@@ -53,6 +53,7 @@ services:
       FACTORY_API_AUTH_TOKEN: ${FACTORY_API_AUTH_TOKEN:?set FACTORY_API_AUTH_TOKEN in .env.prod}
       FACTORY_DAILY_BUDGET_USD: ${FACTORY_DAILY_BUDGET_USD:-20}
       FACTORY_NOTIFY_WEBHOOK_URL: ${FACTORY_NOTIFY_WEBHOOK_URL:-}
+      SLACK_SIGNING_SECRET: ${SLACK_SIGNING_SECRET:-}
     depends_on:
       postgres:
         condition: service_healthy

@@ -14,6 +14,8 @@ type TriggerSource string
 const (
 	TriggerSourceGitHub   TriggerSource = "github"
 	TriggerSourceSentry   TriggerSource = "sentry"
+	TriggerSourceLinear   TriggerSource = "linear"
+	TriggerSourceJira     TriggerSource = "jira"
 	TriggerSourceCustom   TriggerSource = "custom"
 	TriggerSourceSchedule TriggerSource = "schedule"
 )

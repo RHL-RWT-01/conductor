@@ -73,6 +73,7 @@ type Store interface {
 	GetLatestVerificationRun(ctx context.Context, repositoryID, kind string) (domain.VerificationRun, error)
 
 	CreateArtifact(ctx context.Context, artifact domain.Artifact) (domain.Artifact, error)
+	GetLatestArtifactByWorkflow(ctx context.Context, workflowRunID, kind string) (domain.Artifact, error)
 
 	UpsertIssue(ctx context.Context, issue domain.Issue) (domain.Issue, error)
 	GetIssue(ctx context.Context, id string) (domain.Issue, error)

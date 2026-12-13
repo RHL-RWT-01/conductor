@@ -307,6 +307,10 @@ func buildAgentPrompt(assignment contracts.TaskAssignment, readOnly bool) string
 		b.WriteString("Implement the approved engineering plan cleanly in the workspace. Follow any repository CLAUDE.md / AGENTS.md conventions. Do not run git push.\n\n")
 	}
 
+	if strings.TrimSpace(assignment.RepoInstructions) != "" {
+		fmt.Fprintf(&b, "Repository Instructions & Skills (.factory.yaml):\n%s\n\n", strings.TrimSpace(assignment.RepoInstructions))
+	}
+
 	if strings.TrimSpace(assignment.ResumeSessionID) == "" || assignment.Mode != "repair" {
 		planJSON, _ := json.MarshalIndent(assignment.Plan, "", "  ")
 		fmt.Fprintf(&b, "Approved Plan (implementation_plan/v1):\n%s\n", string(planJSON))

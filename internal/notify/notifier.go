@@ -71,7 +71,7 @@ func (n *WebhookNotifier) Notify(ctx context.Context, ev Event) error {
 	case strings.Contains(lower, "discord.com/api/webhooks"):
 		payload = map[string]any{"content": line}
 	case strings.Contains(lower, "hooks.slack.com"):
-		payload = map[string]any{"text": line}
+		payload = buildSlackPayload(ev, line)
 	default:
 		payload = map[string]any{
 			"text":  line,
@@ -103,4 +103,44 @@ func (n *WebhookNotifier) Notify(ctx context.Context, ev Event) error {
 		return fmt.Errorf("notification webhook returned HTTP %d", resp.StatusCode)
 	}
 	return nil
+}
+
+func buildSlackPayload(ev Event, fallbackLine string) map[string]any {
+	if ev.Kind != EventPlanAwaitingApproval || strings.TrimSpace(ev.TaskID) == "" {
+		return map[string]any{"text": fallbackLine}
+	}
+
+	blocks := []map[string]any{
+		{
+			"type": "section",
+			"text": map[string]any{
+				"type": "mrkdwn",
+				"text": fmt.Sprintf("*%s*\n%s\n`task: %s` · `%s`", ev.Title, ev.Message, ev.TaskID, ev.Repository),
+			},
+		},
+		{
+			"type": "actions",
+			"elements": []map[string]any{
+				{
+					"type":      "button",
+					"action_id": "conductor_approve_plan",
+					"style":     "primary",
+					"text":      map[string]any{"type": "plain_text", "text": "Approve Plan"},
+					"value":     ev.TaskID,
+				},
+				{
+					"type":      "button",
+					"action_id": "conductor_reject_plan",
+					"style":     "danger",
+					"text":      map[string]any{"type": "plain_text", "text": "Reject Plan"},
+					"value":     ev.TaskID,
+				},
+			},
+		},
+	}
+
+	return map[string]any{
+		"text":   fallbackLine,
+		"blocks": blocks,
+	}
 }

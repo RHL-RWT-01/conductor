@@ -12,9 +12,11 @@ import {
   Cpu,
   ExternalLink,
   FileCode2,
+  FileDiff,
   GitBranch,
   GitPullRequest,
   Layers,
+  MessageSquarePlus,
   ShieldCheck,
   Terminal,
   X,
@@ -28,6 +30,7 @@ import {
 } from "@/lib/api";
 import {
   getDemoTaskDetail,
+  getDemoTaskDiff,
   getDemoTaskLogs,
   getDemoTaskRuns,
   getDemoWorkflowDetail,
@@ -36,6 +39,7 @@ import type {
   DiffStats,
   Task,
   TaskDetailResponse,
+  TaskDiff,
   TaskLogEvent,
   TaskRunsResponse,
   WorkflowDetailResponse,
@@ -43,7 +47,7 @@ import type {
 import { PipelineStepper } from "./PipelineStepper";
 import { StatusBadge } from "./StatusBadge";
 
-type DrawerTab = "plan" | "logs" | "verify" | "review" | "workflow" | "raw";
+type DrawerTab = "plan" | "logs" | "diff" | "verify" | "review" | "workflow" | "raw";
 type LogStreamStatus = "idle" | "connecting" | "streaming" | "complete" | "error";
 
 const ACTIVE_TASK_STATUSES = new Set<Task["status"]>([
@@ -117,6 +121,7 @@ export function TaskDetailDrawer({
   const [error, setError] = useState<string | null>(null);
   const [detail, setDetail] = useState<TaskDetailResponse | null>(null);
   const [runs, setRuns] = useState<TaskRunsResponse | null>(null);
+  const [taskDiff, setTaskDiff] = useState<TaskDiff | null>(null);
   const [workflowDetail, setWorkflowDetail] = useState<WorkflowDetailResponse | null>(null);
 
   const [logs, setLogs] = useState<TaskLogEvent[]>([]);
@@ -143,6 +148,7 @@ export function TaskDetailDrawer({
         const d = getDemoTaskDetail(taskId);
         setDetail(d);
         setRuns(getDemoTaskRuns(taskId));
+        setTaskDiff(getDemoTaskDiff(taskId));
         setWorkflowDetail(
           d?.task.workflow_run_id ? getDemoWorkflowDetail(d.task.workflow_run_id) : null,
         );
@@ -153,12 +159,14 @@ export function TaskDetailDrawer({
       if (!silent) setLoading(true);
       setError(null);
       try {
-        const [d, r] = await Promise.all([
+        const [d, r, diffRes] = await Promise.all([
           factoryApi.getTaskDetail(taskId),
           factoryApi.getTaskRuns(taskId),
+          factoryApi.getTaskDiff(taskId).catch(() => null),
         ]);
         setDetail(d);
         setRuns(r);
+        setTaskDiff(diffRes);
 
         if (d.task.workflow_run_id) {
           const wf = await factoryApi.getWorkflowDetail(d.task.workflow_run_id);
@@ -331,6 +339,39 @@ export function TaskDetailDrawer({
     }
   };
 
+  const handlePlanRevision = async () => {
+    if (!detail) return;
+    const feedback = comment.trim();
+    if (!feedback) {
+      setError("Enter revision instructions in the Review Note field before requesting changes.");
+      return;
+    }
+    onOptimisticStatus?.(detail.task.id, "analyzing");
+
+    if (demoMode) {
+      onActionSuccess("[Demo] Revision requested — harness planner will regenerate plan v2.");
+      setComment("");
+      return;
+    }
+
+    setSubmitting(true);
+    setError(null);
+    try {
+      await factoryApi.revisePlan(detail.task.id, {
+        reviewer: reviewer.trim() || "human-reviewer",
+        comment: feedback,
+      });
+      setComment("");
+      onActionSuccess("Revision requested — HarnessPlanner is regenerating the plan with your feedback.");
+      await loadAll(true);
+    } catch (e) {
+      onOptimisticStatus?.(detail.task.id, "awaiting_plan_approval");
+      setError(e instanceof Error ? e.message : "Failed to request plan revision");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleCancelWorkflow = async () => {
     if (!detail?.task.workflow_run_id) return;
     onOptimisticCancelWorkflow?.(detail.task.workflow_run_id);
@@ -380,6 +421,12 @@ export function TaskDetailDrawer({
       label: "Live Logs",
       count: logs.length || undefined,
       icon: Terminal,
+    },
+    {
+      id: "diff",
+      label: "Diff",
+      count: taskDiff?.changed_files?.length || undefined,
+      icon: FileDiff,
     },
     {
       id: "verify",
@@ -532,6 +579,15 @@ export function TaskDetailDrawer({
                 >
                   <CheckCircle2 aria-hidden={true} className="h-3.5 w-3.5" />
                   Approve Plan &amp; Execute
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => void handlePlanRevision()}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--color-border-strong)] bg-[var(--color-card)] px-4 py-2 text-xs font-medium text-[var(--color-foreground)] transition-colors hover:border-[var(--color-ink)] disabled:opacity-50"
+                >
+                  <MessageSquarePlus aria-hidden={true} className="h-3.5 w-3.5" />
+                  Request Changes
                 </button>
                 <button
                   type="button"
@@ -865,6 +921,72 @@ export function TaskDetailDrawer({
                   </div>
                 )}
               </div>
+            </div>
+          )}
+
+          {/* TAB 1.75: Built-in Unified Diff Viewer */}
+          {tab === "diff" && (
+            <div className="space-y-4">
+              {!taskDiff || !taskDiff.diff ? (
+                <div className="arch-hatch rounded-2xl border border-dashed border-[var(--color-border-strong)] p-8 text-center font-mono text-xs text-[var(--color-muted-foreground)]">
+                  Unified diff has not been recorded for this task yet.
+                </div>
+              ) : (
+                <>
+                  <div className="arch-panel flex flex-wrap items-center justify-between gap-3 p-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {taskDiff.changed_files.map((f) => (
+                        <span
+                          key={f}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-card-elevated)] px-2.5 py-0.5 font-mono text-[11px] text-[var(--color-foreground)]"
+                        >
+                          <FileCode2 aria-hidden={true} className="h-3 w-3 text-[var(--color-muted-foreground)]" />
+                          {f}
+                        </span>
+                      ))}
+                    </div>
+                    {taskDiff.diff_stats && <DiffStatMeter stats={taskDiff.diff_stats} />}
+                  </div>
+
+                  <div className="arch-terminal">
+                    <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5">
+                      <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--color-terminal-subtle)]">
+                        UNIFIED DIFF · {taskDiff.base_sha.slice(0, 8)} → {taskDiff.head_sha.slice(0, 8)}
+                        {taskDiff.truncated ? " (TRUNCATED)" : ""}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void navigator.clipboard.writeText(taskDiff.diff)}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 font-mono text-[10px] text-[var(--color-terminal-fg)] transition-colors hover:bg-white/15"
+                      >
+                        <Clipboard aria-hidden={true} className="h-3 w-3" />
+                        Copy Patch
+                      </button>
+                    </div>
+                    <div className="max-h-[60vh] overflow-auto p-3 font-mono text-xs leading-relaxed">
+                      {taskDiff.diff.split("\n").map((line, i) => {
+                        let cls = "text-[var(--color-terminal-fg)]";
+                        let bg = "";
+                        if (line.startsWith("+") && !line.startsWith("+++")) {
+                          cls = "text-[#8CE0B3]";
+                          bg = "bg-[#2E7D5B]/15";
+                        } else if (line.startsWith("-") && !line.startsWith("---")) {
+                          cls = "text-[#F29C96]";
+                          bg = "bg-[#B42318]/15";
+                        } else if (line.startsWith("@@") || line.startsWith("diff --git")) {
+                          cls = "text-[var(--color-terminal-subtle)] font-semibold";
+                          bg = "bg-white/[0.04]";
+                        }
+                        return (
+                          <div key={i} className={`whitespace-pre px-2 py-0.5 ${bg} ${cls}`}>
+                            {line || " "}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           )}
 

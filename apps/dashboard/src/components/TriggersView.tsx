@@ -9,6 +9,8 @@ import {
   Eye,
   EyeOff,
   GitBranch,
+  Layers,
+  ListTodo,
   Plus,
   ShieldAlert,
   ShieldCheck,
@@ -61,6 +63,16 @@ const SOURCE_META: Record<
     label: "Sentry",
     description: "Production errors & alert webhooks",
     icon: Bug,
+  },
+  linear: {
+    label: "Linear",
+    description: "Linear issue create/update webhooks",
+    icon: Layers,
+  },
+  jira: {
+    label: "Jira",
+    description: "Jira issue created/updated webhooks",
+    icon: ListTodo,
   },
   custom: {
     label: "Custom JSON",
@@ -700,6 +712,12 @@ function CreateTriggerModal({
       if (descriptionPath.trim()) filter.description_path = descriptionPath.trim();
       if (dedupeKeyPath.trim()) filter.dedupe_key_path = dedupeKeyPath.trim();
       if (recursionDepthPath.trim()) filter.recursion_depth_path = recursionDepthPath.trim();
+    } else if (source === "linear" || source === "jira") {
+      const parsedLabels = labels
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (parsedLabels.length > 0) filter.labels = parsedLabels;
     } else if (source === "schedule") {
       filter.interval_minutes = Math.max(5, Number(intervalMinutes) || 60);
       filter.prompt_title = promptTitle.trim();
@@ -840,8 +858,8 @@ function CreateTriggerModal({
             <span className="mb-1.5 block font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--color-muted-foreground)]">
               Trigger Source
             </span>
-            <div className="grid grid-cols-2 gap-px border border-[var(--color-border)] bg-[var(--color-border)] sm:grid-cols-4">
-              {(["github", "sentry", "custom", "schedule"] as TriggerSource[]).map((src) => {
+            <div className="grid grid-cols-2 gap-px border border-[var(--color-border)] bg-[var(--color-border)] sm:grid-cols-3">
+              {(["github", "linear", "jira", "sentry", "custom", "schedule"] as TriggerSource[]).map((src) => {
                 const meta = SOURCE_META[src];
                 const Icon = meta.icon;
                 const active = source === src;
@@ -928,6 +946,29 @@ function CreateTriggerModal({
           </div>
 
           {/* Source-specific filters */}
+          {(source === "linear" || source === "jira") && (
+            <div className="border border-[var(--color-border)] bg-[var(--color-card-elevated)] p-4">
+              <label
+                htmlFor="issue-tracker-labels"
+                className="mb-1 block font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--color-muted-foreground)]"
+              >
+                Required Issue Labels (CSV, optional)
+              </label>
+              <input
+                id="issue-tracker-labels"
+                value={labels}
+                onChange={(e) => setLabels(e.target.value)}
+                placeholder="conductor, auto-fix"
+                className="w-full rounded-[2px] border border-[var(--color-border-strong)] bg-[var(--color-card)] px-2.5 py-1.5 font-mono text-xs text-[var(--color-foreground)]"
+              />
+              <p className="mt-1.5 text-[11px] text-[var(--color-muted-foreground)]">
+                Leave empty to trigger on all created/updated issues, or restrict to labeled issues.
+                Sign webhook deliveries with the generated HMAC-SHA256 secret (
+                <code className="font-mono">{source === "linear" ? "Linear-Signature" : "X-Jira-Signature"}</code>).
+              </p>
+            </div>
+          )}
+
           {source === "github" && (
             <div className="grid grid-cols-1 gap-3 border border-[var(--color-border)] bg-[var(--color-card-elevated)] p-4 sm:grid-cols-3">
               <div>

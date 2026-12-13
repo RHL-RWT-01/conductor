@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -263,20 +264,56 @@ func (s *Server) handleGetTaskPlan(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, plan)
 }
 
+func (s *Server) handleGetTaskDiff(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	task, err := s.store.GetTask(r.Context(), id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "task not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to load task")
+		return
+	}
+	if task.WorkflowRunID == "" {
+		writeError(w, http.StatusNotFound, "no diff recorded for task yet")
+		return
+	}
+	art, err := s.store.GetLatestArtifactByWorkflow(r.Context(), task.WorkflowRunID, "task_diff")
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "no diff recorded for task yet")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to fetch task diff")
+		return
+	}
+	var diff domain.TaskDiff
+	if err := json.Unmarshal(art.ContentJSON, &diff); err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to decode task diff")
+		return
+	}
+	writeJSON(w, http.StatusOK, diff)
+}
+
 type planDecisionRequest struct {
 	Reviewer string `json:"reviewer,omitempty"`
 	Comment  string `json:"comment,omitempty"`
 }
 
 func (s *Server) handleApproveTaskPlan(w http.ResponseWriter, r *http.Request) {
-	s.handlePlanDecision(w, r, true)
+	s.handlePlanDecision(w, r, "approve")
 }
 
 func (s *Server) handleRejectTaskPlan(w http.ResponseWriter, r *http.Request) {
-	s.handlePlanDecision(w, r, false)
+	s.handlePlanDecision(w, r, "reject")
 }
 
-func (s *Server) handlePlanDecision(w http.ResponseWriter, r *http.Request, approved bool) {
+func (s *Server) handleReviseTaskPlan(w http.ResponseWriter, r *http.Request) {
+	s.handlePlanDecision(w, r, "revise")
+}
+
+func (s *Server) handlePlanDecision(w http.ResponseWriter, r *http.Request, action string) {
 	id := r.PathValue("id")
 
 	var req planDecisionRequest
@@ -286,6 +323,10 @@ func (s *Server) handlePlanDecision(w http.ResponseWriter, r *http.Request, appr
 			writeError(w, http.StatusBadRequest, fmt.Sprintf("invalid JSON body: %v", err))
 			return
 		}
+	}
+	if action == "revise" && strings.TrimSpace(req.Comment) == "" {
+		writeError(w, http.StatusBadRequest, "comment with revision feedback is required")
+		return
 	}
 
 	task, err := s.store.GetTask(r.Context(), id)
@@ -311,8 +352,10 @@ func (s *Server) handlePlanDecision(w http.ResponseWriter, r *http.Request, appr
 		return
 	}
 
+	signalName := s.activePlanSignalName(r.Context(), task.WorkflowRunID)
 	decision := domain.PlanDecision{
-		Approved: approved,
+		Approved: action == "approve",
+		Action:   action,
 		Reviewer: strings.TrimSpace(req.Reviewer),
 		Comment:  strings.TrimSpace(req.Comment),
 	}
@@ -325,7 +368,7 @@ func (s *Server) handlePlanDecision(w http.ResponseWriter, r *http.Request, appr
 	if err := s.store.SendWorkflowSignal(
 		r.Context(),
 		task.WorkflowRunID,
-		workflow.SignalPlanDecision,
+		signalName,
 		payload,
 	); err != nil {
 		s.logger.Error("sending plan decision signal", "task_id", task.ID, "err", err)
@@ -333,13 +376,27 @@ func (s *Server) handlePlanDecision(w http.ResponseWriter, r *http.Request, appr
 		return
 	}
 
-	action := "rejected"
-	if approved {
-		action = "approved"
+	decisionLabel := "rejected"
+	switch action {
+	case "approve":
+		decisionLabel = "approved"
+	case "revise":
+		decisionLabel = "revision_requested"
 	}
 	writeJSON(w, http.StatusAccepted, map[string]any{
 		"task_id":         task.ID,
 		"workflow_run_id": task.WorkflowRunID,
-		"decision":        action,
+		"decision":        decisionLabel,
+		"signal":          signalName,
 	})
+}
+
+func (s *Server) activePlanSignalName(ctx context.Context, workflowRunID string) string {
+	wf, err := s.store.GetWorkflowRun(ctx, workflowRunID)
+	if err == nil && strings.HasPrefix(wf.CurrentStep, "await_signal:") {
+		if sig := strings.TrimPrefix(wf.CurrentStep, "await_signal:"); strings.HasPrefix(sig, workflow.SignalPlanDecision) {
+			return sig
+		}
+	}
+	return workflow.SignalPlanDecision
 }

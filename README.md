@@ -6,7 +6,7 @@
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)](docker-compose.yml)
 [![Docker](https://img.shields.io/badge/Sandbox-Docker-2496ED?logo=docker&logoColor=white)](sandbox-images)
 [![CI](https://img.shields.io/badge/CI-GitHub%20Actions-141413?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
-[![Status](https://img.shields.io/badge/Status-Conductor%20v2-141413)](#roadmap)
+[![Status](https://img.shields.io/badge/Status-Conductor%20v3-141413)](#roadmap)
 
 <p><strong>An autonomous AI software engineering control plane for existing repositories—from GitHub issue, webhook, or scheduled intake through structured planning, isolated Docker implementation, offline verification, independent review, and Draft PR delivery.</strong></p>
 
@@ -318,6 +318,14 @@ checks:
     command: go test -race ./...
   - kind: lint
     command: golangci-lint run
+instructions: |
+  Wrap all errors with fmt.Errorf and add table-driven unit tests.
+skills:
+  - .factory/skills/security.md
+mcp_servers:
+  docs:
+    command: npx
+    args: ["-y", "@modelcontextprotocol/server-filesystem", "/workspace"]
 ```
 
 ---
@@ -348,16 +356,19 @@ All endpoints speak JSON on `FACTORY_ADDR` (default `:8080`).
 | `GET` | `/api/v1/tasks/{id}/logs` | Fetch persisted execution log events (optional `?after_id=...&limit=...`) |
 | `GET` | `/api/v1/tasks/{id}/logs/stream` | Live Server-Sent Events (`text/event-stream`) stream of task execution logs |
 | `GET` | `/api/v1/tasks/{id}/review` | Fetch the independent `review_report/v1` for a task |
+| `GET` | `/api/v1/tasks/{id}/diff` | Fetch the persisted unified git diff, changed files, and diff stats for a task |
 | `GET` | `/api/v1/tasks/{id}/pr` | Fetch the created Draft PR record for a task |
 | `POST` | `/api/v1/tasks/{id}/approve` | Approve a pending plan and wake the paused workflow |
+| `POST` | `/api/v1/tasks/{id}/revise` | Request iterative plan revisions with human feedback (regenerates plan v2+) |
 | `POST` | `/api/v1/tasks/{id}/reject` | Reject a pending plan and mark the task rejected |
 | `GET` | `/api/v1/budget` | Daily UTC LLM spend vs `FACTORY_DAILY_BUDGET_USD` circuit-breaker status |
 | `GET` | `/api/v1/triggers` | List configured autonomous trigger rules (optional `?repository_id=...`) |
-| `POST` | `/api/v1/triggers` | Create a GitHub, Sentry, Custom JSON, or Scheduled trigger rule (generates `whsec_...`) |
+| `POST` | `/api/v1/triggers` | Create a GitHub, Linear, Jira, Sentry, Custom JSON, or Scheduled trigger rule |
 | `PATCH` | `/api/v1/triggers/{id}` | Toggle `enabled`, update `autonomy_mode`, filters, cooldown, or recursion cap |
 | `DELETE` | `/api/v1/triggers/{id}` | Delete a trigger rule |
 | `GET` | `/api/v1/triggers/events` | Audit ledger of recent inbound webhook & scheduled trigger evaluations |
-| `POST` | `/api/v1/webhooks/{github,sentry,custom}/{rule_id}` | Signed HMAC-SHA256 inbound webhook receiver (publicly reachable, verified per rule) |
+| `POST` | `/api/v1/webhooks/{github,linear,jira,sentry,custom}/{rule_id}` | Signed HMAC-SHA256 inbound webhook receiver (publicly reachable, verified per rule) |
+| `POST` | `/api/v1/webhooks/slack/actions` | Signed Slack Block Kit interactive callback (`Approve Plan` / `Reject Plan` buttons) |
 
 ---
 
@@ -402,6 +413,7 @@ All endpoints speak JSON on `FACTORY_ADDR` (default `:8080`).
 - [x] **Stage 6 — Parallel Engineering & Operational Controls:** Priority & per-repo concurrency fairness in `FOR UPDATE SKIP LOCKED` claiming, `PATCH /api/v1/repos/{id}/policy`, periodic workspace GC sweeper, Section 14 reliability/cost metrics (`/api/v1/metrics`), and a separately deployable Next.js 15 + TypeScript operational dashboard (`apps/dashboard`, with standalone `Dockerfile`).
 - [x] **Cloud & Autonomous Mode:** 24/7 `docker-compose.prod.yml` stack with Caddy auto-TLS, Bearer API auth, containerized Claude Code agent (`sandbox-images/agent/Dockerfile`), HMAC-SHA256 webhook engine (GitHub issues/CI/`/factory` commands, Sentry, Custom JSON dot-paths), recurring interval scheduler, cooldown deduplication, recursion & daily USD budget circuit breakers, Slack/Discord notifications, and Dashboard Triggers & Autonomy control panel.
 - [x] **Conductor v2 — End-to-End Autonomy & Operations:** Self-hosting GitHub Actions CI (`.github/workflows/ci.yml`), recursive PR review-comment auto-responder (checks out existing PR branch, pushes follow-up commits & comments with bot-loop guard), live SSE execution log streaming (`task_log_events` + Dashboard Live Logs terminal), pure-stdlib GitHub App RS256 authentication + native PR Check Runs, multi-agent/multi-model routing (`claude-docker`, `claude-cli`, `codex-cli`, `gemini-cli`), and built-in Dashboard GitHub OAuth + Password login with reviewer attribution.
+- [x] **Conductor v3 — Harness-First Platform & Team Workflows:** 100% harness-first planning (`HarnessPlanner`), session-resumed repair loops (`--resume`), fresh zero-memory `HarnessReviewer`, live `stream-json` parsing, Antigravity (`agy-cli`) + pluggable custom CLI + containerized `codex-docker`/`gemini-docker`, multi-provider host egress proxy + cloud OAuth / hybrid local worker modes, iterative Plan Revision loop (`POST /api/v1/tasks/{id}/revise`), built-in Unified Diff viewer (`GET /api/v1/tasks/{id}/diff`), interactive Slack Block Kit approval buttons, Linear & Jira HMAC webhook triggers, pure-stdlib S3/R2/GCS artifact store, per-repo `.factory.yaml` instructions/skills/MCP config injection, and multi-harness benchmark CLI (`./bin/factory eval`).
 
 ---
 

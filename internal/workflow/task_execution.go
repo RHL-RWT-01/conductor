@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -311,6 +312,18 @@ func (h *TaskPipelineHandler) runAgentAttempt(
 		h.emitLog(ctx, prepared.Task.ID, workflowRunID, "agent", "info", "Starting agent phase=%s attempt=%d provider=%s model=%s", mode, attempt, firstOrAuto(providerOverride), firstOrAuto(modelOverride))
 	}
 
+	var repoInstructions string
+	cleanupMCP := func() {}
+	if hc, hcErr := repo.LoadHarnessContext(ws.WorkspacePath, prepared.Repository.OverrideConfig); hcErr == nil {
+		repoInstructions = hc.Instructions
+		if len(hc.SkillFiles) > 0 || len(hc.MCPServers) > 0 {
+			h.emitLog(ctx, prepared.Task.ID, workflowRunID, "agent", "info", "Loaded repo context: %d skill(s), %d MCP server(s)", len(hc.SkillFiles), len(hc.MCPServers))
+		}
+		if fn, mcpErr := repo.MaterializeMCPConfig(ws.WorkspacePath, hc.MCPServers); mcpErr == nil {
+			cleanupMCP = fn
+		}
+	}
+
 	assignment := contracts.TaskAssignment{
 		SchemaVersion:    contracts.SchemaTaskAssignmentV1,
 		TaskID:           prepared.Task.ID,
@@ -322,6 +335,7 @@ func (h *TaskPipelineHandler) runAgentAttempt(
 		BranchName:       ws.BranchName,
 		ProviderOverride: providerOverride,
 		ModelOverride:    modelOverride,
+		RepoInstructions: repoInstructions,
 		ResumeSessionID:  resumeSessionID,
 		Plan:             generated.Plan,
 		RepairContext:    repairCtx,
@@ -337,6 +351,7 @@ func (h *TaskPipelineHandler) runAgentAttempt(
 	}
 
 	agentRes, execErr := h.Agent.Execute(ctx, assignment)
+	cleanupMCP() // Always remove temporary generated .mcp.json before committing changes.
 	h.emitLog(ctx, prepared.Task.ID, workflowRunID, "agent", "info", "Agent finished status=%s provider=%s model=%s duration=%dms", agentRes.Status, agentRes.Provider, agentRes.Model, agentRes.Usage.DurationMS)
 
 	commitMsg := fmt.Sprintf("factory(%s): %s", mode, prepared.Title)
@@ -469,7 +484,7 @@ func (h *TaskPipelineHandler) runIndependentReview(
 	report contracts.VerificationReport,
 	reviewer review.Reviewer,
 ) (domain.ReviewRecord, error) {
-	diff, truncated, err := h.RepoMgr.GetDiff(ctx, ws.WorkspacePath, ws.BaseSHA, 64<<10)
+	diff, truncated, err := h.RepoMgr.GetDiff(ctx, ws.WorkspacePath, ws.BaseSHA, 128<<10)
 	if err != nil {
 		return domain.ReviewRecord{}, fmt.Errorf("computing diff for independent review: %w", err)
 	}
@@ -477,6 +492,33 @@ func (h *TaskPipelineHandler) runIndependentReview(
 	if err != nil {
 		return domain.ReviewRecord{}, fmt.Errorf("listing changed files for review: %w", err)
 	}
+
+	// Persist unified diff artifact so the Dashboard Diff viewer renders it directly.
+	var diffURI string
+	if h.Artifacts != nil {
+		diffKey := fmt.Sprintf("tasks/%s/%s/diff.patch", prepared.Task.ID, workflowRunID)
+		if uri, putErr := h.Artifacts.Put(ctx, diffKey, []byte(diff), "text/x-diff"); putErr == nil {
+			diffURI = uri
+		}
+	}
+	diffPayload, _ := json.Marshal(domain.TaskDiff{
+		TaskID:       prepared.Task.ID,
+		HeadSHA:      report.HeadSHA,
+		BaseSHA:      ws.BaseSHA,
+		BranchName:   ws.BranchName,
+		ChangedFiles: changedFiles,
+		DiffStats:    report.DiffStats,
+		Diff:         diff,
+		Truncated:    truncated,
+	})
+	_, _ = h.Store.CreateArtifact(ctx, domain.Artifact{
+		RepositoryID:  prepared.Repository.ID,
+		WorkflowRunID: workflowRunID,
+		Kind:          "task_diff",
+		ContentType:   "application/json",
+		StorageURI:    diffURI,
+		ContentJSON:   diffPayload,
+	})
 
 	providerOverride := strings.TrimSpace(prepared.Task.AgentProvider)
 	if providerOverride == "" {

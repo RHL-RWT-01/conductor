@@ -141,7 +141,10 @@ func (s *Server) routes() {
 
 	s.mux.HandleFunc("POST /api/v1/webhooks/github/{rule_id}", s.handleGitHubWebhook)
 	s.mux.HandleFunc("POST /api/v1/webhooks/sentry/{rule_id}", s.handleSentryWebhook)
+	s.mux.HandleFunc("POST /api/v1/webhooks/linear/{rule_id}", s.handleLinearWebhook)
+	s.mux.HandleFunc("POST /api/v1/webhooks/jira/{rule_id}", s.handleJiraWebhook)
 	s.mux.HandleFunc("POST /api/v1/webhooks/custom/{rule_id}", s.handleCustomWebhook)
+	s.mux.HandleFunc("POST /api/v1/webhooks/slack/actions", s.handleSlackInteractive)
 
 	s.mux.HandleFunc("POST /api/v1/repos/onboard", s.handleOnboardRepo)
 	s.mux.HandleFunc("GET /api/v1/repos", s.handleListRepos)
@@ -163,9 +166,11 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/v1/tasks/{id}/logs", s.handleGetTaskLogs)
 	s.mux.HandleFunc("GET /api/v1/tasks/{id}/logs/stream", s.handleStreamTaskLogs)
 	s.mux.HandleFunc("GET /api/v1/tasks/{id}/review", s.handleGetTaskReview)
+	s.mux.HandleFunc("GET /api/v1/tasks/{id}/diff", s.handleGetTaskDiff)
 	s.mux.HandleFunc("GET /api/v1/tasks/{id}/pr", s.handleGetTaskPR)
 	s.mux.HandleFunc("POST /api/v1/tasks/{id}/approve", s.handleApproveTaskPlan)
 	s.mux.HandleFunc("POST /api/v1/tasks/{id}/reject", s.handleRejectTaskPlan)
+	s.mux.HandleFunc("POST /api/v1/tasks/{id}/revise", s.handleReviseTaskPlan)
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {

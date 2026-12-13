@@ -17,6 +17,9 @@ type PlanRequest struct {
 	WorkspacePath    string
 	ProviderOverride string
 	ModelOverride    string
+	PreviousPlan     *contracts.ImplementationPlan
+	RevisionFeedback string
+	RepoInstructions string
 	Profile          contracts.RepoProfile
 	Context          repo.RepoContext
 	LogSink          func(stream, level, line string)

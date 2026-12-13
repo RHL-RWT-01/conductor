@@ -126,32 +126,62 @@ func (h *TaskPipelineHandler) Run(ctx context.Context, rc *engine.RunContext) (a
 		}
 	}
 
-	generated, err := engine.Step(ctx, rc, "generate_implementation_plan", func(ctx context.Context) (generatedPlanOutput, error) {
-		defer cleanupAnalysisWorkspace()
-		return h.generateAndPersistPlan(ctx, rc.Run.ID, prepared, gathered)
-	})
-	if err != nil {
-		cleanupAnalysisWorkspace()
-		h.emitLog(ctx, prepared.Task.ID, rc.Run.ID, "workflow", "error", "Plan generation failed: %v", err)
-		h.markTaskFailed(input.TaskID)
-		return nil, err
-	}
-	h.emitLog(ctx, prepared.Task.ID, rc.Run.ID, "workflow", "info", "Generated plan v%d (%d steps): %s", generated.Version, len(generated.Plan.Steps), generated.Plan.Summary)
-
+	const maxPlanRevisions = 5
+	var generated generatedPlanOutput
 	var decision domain.PlanDecision
-	if prepared.Task.AutonomyMode == domain.AutonomyAutoDraftPR {
-		// Autonomous mode configured on task/trigger rule: auto-approve plan and proceed to execution.
-		decision = domain.PlanDecision{
-			Approved: true,
-			Reviewer: "autonomous-policy",
-			Comment:  "auto-approved via autonomy_mode=auto_draft_pr",
+	var prevPlan *contracts.ImplementationPlan
+	var revisionFeedback string
+
+	for revision := 1; revision <= maxPlanRevisions; revision++ {
+		stepName := "generate_implementation_plan"
+		signalName := SignalPlanDecision
+		if revision > 1 {
+			stepName = fmt.Sprintf("generate_implementation_plan_v%d", revision)
+			signalName = fmt.Sprintf("%s_v%d", SignalPlanDecision, revision)
 		}
-	} else {
-		// Pause durably (zero worker resources) until a human approves or rejects the plan.
-		decision, err = engine.AwaitSignal[domain.PlanDecision](ctx, rc, SignalPlanDecision)
+
+		curPrev := prevPlan
+		curFeedback := revisionFeedback
+		generated, err = engine.Step(ctx, rc, stepName, func(ctx context.Context) (generatedPlanOutput, error) {
+			if revision == 1 {
+				defer cleanupAnalysisWorkspace()
+			}
+			return h.generateAndPersistPlan(ctx, rc.Run.ID, prepared, gathered, curPrev, curFeedback)
+		})
+		if err != nil {
+			cleanupAnalysisWorkspace()
+			h.emitLog(ctx, prepared.Task.ID, rc.Run.ID, "workflow", "error", "Plan generation failed: %v", err)
+			h.markTaskFailed(input.TaskID)
+			return nil, err
+		}
+		h.emitLog(ctx, prepared.Task.ID, rc.Run.ID, "workflow", "info", "Generated plan v%d (%d steps): %s", generated.Version, len(generated.Plan.Steps), generated.Plan.Summary)
+
+		if prepared.Task.AutonomyMode == domain.AutonomyAutoDraftPR {
+			decision = domain.PlanDecision{
+				Approved: true,
+				Action:   "approve",
+				Reviewer: "autonomous-policy",
+				Comment:  "auto-approved via autonomy_mode=auto_draft_pr",
+			}
+			break
+		}
+
+		// Pause durably (zero worker resources) until a human approves, rejects, or requests a revision.
+		decision, err = engine.AwaitSignal[domain.PlanDecision](ctx, rc, signalName)
 		if err != nil {
 			return nil, err
 		}
+
+		if decision.EffectiveAction() == "revise" && revision < maxPlanRevisions {
+			h.emitLog(ctx, prepared.Task.ID, rc.Run.ID, "workflow", "info", "Plan v%d revision requested by %s: %s", generated.Version, decision.Reviewer, decision.Comment)
+			_, _ = h.Store.UpdateImplementationPlanDecision(ctx, generated.PlanID, domain.PlanRejected, decision.Reviewer, "Revision requested: "+decision.Comment)
+			_, _ = h.Store.UpdateTaskStatus(ctx, prepared.Task.ID, domain.TaskAnalyzing)
+			planCopy := generated.Plan
+			prevPlan = &planCopy
+			revisionFeedback = decision.Comment
+			continue
+		}
+		break
 	}
 
 	finalState, err := engine.Step(ctx, rc, "record_plan_decision", func(ctx context.Context) (TaskPipelineResult, error) {
@@ -163,7 +193,7 @@ func (h *TaskPipelineHandler) Run(ctx context.Context, rc *engine.RunContext) (a
 	}
 
 	// Stop here if rejected or if no execution agent is configured (Stage 2-only mode).
-	if !decision.Approved || h.Agent == nil {
+	if decision.EffectiveAction() != "approve" || h.Agent == nil {
 		return finalState, nil
 	}
 
@@ -312,6 +342,8 @@ func (h *TaskPipelineHandler) generateAndPersistPlan(
 	workflowRunID string,
 	prepared preparedTaskContext,
 	gathered gatheredContextOutput,
+	previousPlan *contracts.ImplementationPlan,
+	revisionFeedback string,
 ) (generatedPlanOutput, error) {
 	wsPath := gathered.WorkspacePath
 	if wsPath != "" {
@@ -319,6 +351,23 @@ func (h *TaskPipelineHandler) generateAndPersistPlan(
 			wsPath = ""
 		}
 	}
+	// If revising an earlier plan after the initial analysis clone was cleaned up, check out a fresh read-only clone.
+	var cleanupRevisionWS func()
+	if wsPath == "" && previousPlan != nil && prepared.Repository.MirrorPath != "" {
+		wsID := domain.NewID("ws")
+		if checked, err := h.RepoMgr.CheckoutWorkspace(ctx, repo.CheckoutOptions{
+			MirrorPath:    prepared.Repository.MirrorPath,
+			WorkspaceID:   wsID,
+			DefaultBranch: prepared.Repository.DefaultBranch,
+		}); err == nil {
+			wsPath = checked.WorkspacePath
+			cleanupRevisionWS = func() { _ = h.RepoMgr.CleanupWorkspace(checked.WorkspacePath) }
+		}
+	}
+	if cleanupRevisionWS != nil {
+		defer cleanupRevisionWS()
+	}
+
 	providerOverride := strings.TrimSpace(prepared.Task.AgentProvider)
 	if providerOverride == "" {
 		providerOverride = strings.TrimSpace(prepared.Repository.DefaultAgentProvider)
@@ -326,6 +375,16 @@ func (h *TaskPipelineHandler) generateAndPersistPlan(
 	plannerModel := strings.TrimSpace(prepared.Task.PlannerModel)
 	if plannerModel == "" {
 		plannerModel = strings.TrimSpace(prepared.Repository.DefaultPlannerModel)
+	}
+
+	var repoInstructions string
+	if wsPath != "" {
+		if hc, hcErr := repo.LoadHarnessContext(wsPath, prepared.Repository.OverrideConfig); hcErr == nil {
+			repoInstructions = hc.Instructions
+			if cleanupMCP, mcpErr := repo.MaterializeMCPConfig(wsPath, hc.MCPServers); mcpErr == nil {
+				defer cleanupMCP()
+			}
+		}
 	}
 
 	h.emitLog(ctx, prepared.Task.ID, workflowRunID, "workflow", "info", "Running planner=%s provider=%s model=%s", h.Planner.Name(), firstOrAuto(providerOverride), firstOrAuto(plannerModel))
@@ -339,6 +398,9 @@ func (h *TaskPipelineHandler) generateAndPersistPlan(
 		WorkspacePath:    wsPath,
 		ProviderOverride: providerOverride,
 		ModelOverride:    plannerModel,
+		PreviousPlan:     previousPlan,
+		RevisionFeedback: revisionFeedback,
+		RepoInstructions: repoInstructions,
 		Profile:          gathered.Profile,
 		Context:          gathered.Context,
 		LogSink: func(stream, level, line string) {
@@ -441,7 +503,7 @@ func (h *TaskPipelineHandler) recordPlanDecision(
 ) (TaskPipelineResult, error) {
 	planStatus := domain.PlanRejected
 	nextTaskStatus := domain.TaskRejected
-	if decision.Approved {
+	if decision.EffectiveAction() == "approve" {
 		planStatus = domain.PlanApproved
 		nextTaskStatus = domain.TaskImplementing
 	}
